@@ -34,6 +34,10 @@
   function money(n){return '$'+(Math.round(n*100)/100).toFixed(2)}
   function short(n){return '$'+(n%1?n.toFixed(2):n.toLocaleString('en-US'))}
   function toast(t){var el=document.createElement('div');el.className='toast';el.setAttribute('role','status');el.textContent=t;root.appendChild(el);setTimeout(function(){el.remove()},2600)}
+  /* GA4 funnel (Dec 1): add_to_cart, view_cart, begin_checkout. Uses the GA4 tag Squarespace loads
+     (only after cookie consent). No personal data. generate_lead on a sent quote is in submit(). */
+  var tracked={};
+  function track(name,params,once){try{if(once){if(tracked[name])return;tracked[name]=1}if(typeof window.gtag==='function')window.gtag('event',name,Object.assign({currency:'USD'},params||{}))}catch(e){}}
   function pretty(d){if(!d)return '';var p=d.split('-');return new Date(+p[0],p[1]-1,+p[2]).toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric',year:'numeric'})}
   function slots(name){
     var bh=S.business_hours||{open:'08:00',close:'20:00'}, o=bh.open.split(':'), c=bh.close.split(':'), out=[];
@@ -446,7 +450,7 @@
     qty=Math.max(1,qty|0); var next=lines.map(function(l){return Object.assign({},l)});
     var l=next.filter(function(l){return l.kind==='item'&&l.id===id&&l.opt===opt})[0];
     if(l) l.qty+=qty; else next.push({kind:'item',id:id,opt:opt||'',qty:qty});
-    if(tryLines(next,'Added to your quote')) return true;
+    if(tryLines(next,'Added to your quote')){var it0=items[id]; track('add_to_cart',{value:Math.round(unitPrice({id:id,opt:opt||''})*qty*100)/100,items:[{item_id:id,item_name:it0?it0.name:id,item_variant:opt||'',quantity:qty}]}); return true}
     {
       // add as many as fit
       for(var q=qty-1;q>0;q--){var n2=lines.map(function(l){return Object.assign({},l)});var l2=n2.filter(function(l){return l.kind==='item'&&l.id===id&&l.opt===opt})[0]; if(l2) l2.qty+=q; else n2.push({kind:'item',id:id,opt:opt||'',qty:q}); if(!overflows(n2).length){lines=n2;save();renderCart();toast('Added '+q+'. Need more? Ask in the notes.');return true}}
@@ -590,8 +594,8 @@
     if(t.dataset.choice!=null&&t.dataset.val!=null&&ui.modal){var mm=root.querySelector('[data-modal]'),y=mm.scrollTop;ui.modal.sel[t.dataset.choice]=t.dataset.val;ui.modal.picked=ui.modal.picked||{};ui.modal.picked[t.dataset.choice]=1;renderModal();mm.scrollTop=y;return}
     if(t.dataset.openChoice!=null&&ui.modal){ui.modal.open=ui.modal.open===t.dataset.openChoice?null:t.dataset.openChoice;renderModal();var oc=root.querySelector('[data-modal] .ch:not(.closed)');if(oc)oc.scrollIntoView({block:'nearest'});return}
     if(t.dataset.nextChoice!=null&&ui.modal){var ks=pkgs[ui.modal.id].choices.map(function(c){return c.key}),ix=ks.indexOf(t.dataset.nextChoice);ui.modal.picked=ui.modal.picked||{};ui.modal.picked[t.dataset.nextChoice]=1;ui.modal.open=ks[ix+1]||null;renderModal();var nc=root.querySelector('[data-modal] .ch:not(.closed)')||root.querySelector('[data-add-pkg]');if(nc)nc.scrollIntoView({block:'nearest'});return}
-    if(t.hasAttribute('data-add-pkg')){var miss=pkgs[ui.modal.id].choices.filter(function(c){return ui.modal.sel[c.key]==null})[0];if(miss){ui.modal.open=miss.key;renderModal();toast('Choose your '+miss.label.toLowerCase()+' first');var oc2=root.querySelector('[data-modal] .ch:not(.closed)');if(oc2)oc2.scrollIntoView({block:'nearest'});return}var next=lines.concat([{kind:'pkg',id:ui.modal.id,sel:Object.assign({},ui.modal.sel),qty:1}]);if(tryLines(next,'Package added to your quote')){ui.modal=null;renderModal()}return}
-    if(t.hasAttribute('data-fab')){ui.open=true;if(ui.sent&&lines.length)ui.sent=null;renderCart();root.querySelector('[data-drawer] .x').focus();return}
+    if(t.hasAttribute('data-add-pkg')){var miss=pkgs[ui.modal.id].choices.filter(function(c){return ui.modal.sel[c.key]==null})[0];if(miss){ui.modal.open=miss.key;renderModal();toast('Choose your '+miss.label.toLowerCase()+' first');var oc2=root.querySelector('[data-modal] .ch:not(.closed)');if(oc2)oc2.scrollIntoView({block:'nearest'});return}var next=lines.concat([{kind:'pkg',id:ui.modal.id,sel:Object.assign({},ui.modal.sel),qty:1}]);if(tryLines(next,'Package added to your quote')){track('add_to_cart',{value:+pkgs[ui.modal.id].price||0,items:[{item_id:ui.modal.id,item_name:pkgs[ui.modal.id].name,item_category:'package',quantity:1}]});ui.modal=null;renderModal()}return}
+    if(t.hasAttribute('data-fab')){track('view_cart',{value:lines.length?Math.round(totals().total*100)/100:0,items_in_quote:count()});ui.open=true;if(ui.sent&&lines.length)ui.sent=null;renderCart();root.querySelector('[data-drawer] .x').focus();return}
     if(t.classList.contains('x')){if(t.closest('[data-modal]')){ui.modal=null;renderModal()}else{ui.open=false;if(ui.sent)ui.sent=null;renderCart()}return}
     if(t.dataset.rm!=null){lines.splice(+t.dataset.rm,1);save();renderCart();return}
     if(t.dataset.linc!=null){setLine(+t.dataset.linc,lines[+t.dataset.linc].qty+1);return}
@@ -617,6 +621,7 @@
     if(!e.target.closest||!e.target.closest('.mmrc')) return;
     if(e.target.classList.contains('search')){var sm=e.target.closest('[data-mmrc]');sm._q=e.target.value;renderList(sm);return}
     var k=e.target.dataset.ev;if(k==='street'||k==='city'||k==='zip'){ev[k]=e.target.value.trim();save(); if(k==='street') acSuggest(e.target)}});
+  document.addEventListener('focusin',function(e){if(e.target.closest&&e.target.closest('.mmrc [data-form]'))track('begin_checkout',{value:lines.length?Math.round(totals().total*100)/100:0,items_in_quote:count()},true)});
   document.addEventListener('submit',function(e){if(!e.target.matches('.mmrc [data-form]'))return;e.preventDefault();submit(e.target)});
   root.querySelector('[data-scrim]').addEventListener('click',function(){closeAlert();ui.open=false;ui.modal=null;ui.item=null;renderCart();renderModal();renderItem()});
   document.addEventListener('keydown',function(e){if(e.key==='Escape'&&ui.item){closeItem();return} if(ui.item&&(e.key==='ArrowLeft'||e.key==='ArrowRight')&&e.target.closest&&e.target.closest('[data-gtrack]')){e.preventDefault();galleryGo(0,e.key==='ArrowLeft'?-1:1);return} if(e.key==='Escape'&&(ui.open||ui.modal)){if(ui.modal){ui.modal=null;renderModal()}else{ui.open=false;renderCart()}}});
