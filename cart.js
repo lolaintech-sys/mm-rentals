@@ -1,6 +1,6 @@
 (function(){
   if(window.__mmrcReady) return; window.__mmrcReady=true;
-  var SHELL='<button type="button" class="btn fab" data-fab hidden>Your quote <span class="count">0</span></button>'+
+  var SHELL='<button type="button" class="btn fab" data-fab hidden>View my quote <span class="count">0</span></button>'+
     '<div class="scrim" data-scrim hidden></div>'+
     '<div class="modal" data-modal hidden role="dialog" aria-label="Package details"><div class="dh"><h2 style="font-size:1.2rem">Customize your package</h2><button type="button" class="x" aria-label="Close">×</button></div><div class="mb"></div></div>'+
     '<div class="modal imodal" data-imodal hidden role="dialog" aria-modal="true" aria-labelledby="mmrc-ititle"><div class="dh"><h2 id="mmrc-ititle"></h2><button type="button" class="x" aria-label="Close">×</button></div><div class="ib"></div><div class="ifoot"></div></div>'+
@@ -303,7 +303,8 @@
   }
   function renderCart(){
     var fab=root.querySelector('[data-fab]');
-    fab.querySelector('.count').textContent=count(); fab.hidden=!lines.length&&!ui.sent;
+    var cnt=count(); if(cnt>(ui.lastCount||0)&&ui.lastCount!=null){fab.classList.remove('bump');void fab.offsetWidth;fab.classList.add('bump')} ui.lastCount=cnt;
+    fab.querySelector('.count').textContent=cnt; fab.hidden=!lines.length&&!ui.sent; document.body.classList.toggle('mmrc-bar',!fab.hidden);
     var d=root.querySelector('[data-drawer]'), s=root.querySelector('[data-scrim]');
     d.hidden=!ui.open; scrim(); lock(); cookieGap();
     if(mounts('quote').length) fab.hidden=true;
@@ -431,7 +432,47 @@
     if(ui.open){set();gapTimer=setInterval(set,1000)}else d.style.bottom='';
   }
 
-  function render(){renderTop();renderCatalog();renderCart();renderModal();renderItem()}
+  function render(){renderTop();renderCatalog();renderCart();renderModal();renderItem();renderQuick()}
+
+  /* Quick request (Dec 3 draft): a short form for shoppers who aren't ready to build a full quote.
+     Mount: <div data-mmrc="quick"></div>. Sends action "quick" to the quote handler, which adds a
+     New row to Quote requests and emails hello@. GA4 generate_lead form_name rental_quote_quick,
+     so the Ads "Cart quote request" goal (form_name contains rental_quote) counts it too. */
+  function quickHtml(){
+    return '<div class="quick"><h3 class="qh">Not sure what you need yet?</h3>'+
+      '<p class="note">Send us your date and a rough list, and we\'ll text or email you a free quote.</p>'+
+      '<form novalidate data-quick>'+
+      '<div class="two"><label>First name<input name="first_name" autocomplete="given-name"></label>'+
+      '<label>Phone<input name="phone" type="tel" autocomplete="tel"></label></div>'+
+      '<div class="two"><label>Event date<input name="date" type="date" min="'+minDate+'"></label>'+
+      '<label>Delivery or pickup?<select name="method"><option value="">Choose</option><option>Delivery</option><option>Pickup</option><option>Not sure yet</option></select></label></div>'+
+      '<label>What do you need?<textarea name="needs" rows="3" placeholder="e.g. 40 chairs, 5 round tables, white tablecloths"></textarea></label>'+
+      '<label>Email <span class="opt">(optional)</span><input name="email" type="email" autocomplete="email"></label>'+
+      '<p class="note">Requesting a quote is free. No payment is due until you reserve your rentals.</p>'+
+      '<p class="err" data-err role="alert"></p>'+
+      '<button class="btn" type="submit">Get My Free Quote</button></form></div>';
+  }
+  function renderQuick(){mounts('quick').forEach(function(m){if(!m.querySelector('[data-quick]')&&!m.querySelector('.msg'))m.innerHTML=quickHtml()})}
+  function submitQuick(form){
+    var err=form.querySelector('[data-err]'), f={};
+    [].forEach.call(form.elements,function(el){if(el.name)f[el.name]=String(el.value).trim()});
+    var miss=[]; if(!f.first_name)miss.push('first name'); if(!f.phone)miss.push('phone'); if(!f.date)miss.push('event date'); if(!f.needs)miss.push('what you need');
+    if(miss.length){err.textContent='Please add your '+miss.join(', ')+'.';return}
+    if(f.date<minDate){err.textContent='The earliest date we can take online is '+pretty(minDate)+'. For sooner, call or text us.';return}
+    if(f.email&&!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(f.email)){err.textContent='Please check your email address.';return}
+    var src=null; try{src=JSON.parse(localStorage.getItem('mm-src-v1')||'null'); if(src&&Date.now()-src.t>90*864e5)src=null}catch(e){}
+    var payload={action:'quick',submitted:new Date().toISOString(),page:location.href,form:f,source:src?{channel:src.c,detail:src.d,landing:src.l}:{channel:'Direct',detail:'',landing:''}};
+    var btn=form.querySelector('button[type=submit]'); btn.disabled=true; btn.textContent='Sending…'; err.textContent='';
+    function done(){
+      try{ if(typeof window.gtag==='function') window.gtag('event','generate_lead',{form_name:'rental_quote_quick',value:1,currency:'USD'}) }catch(e){}
+      form.closest('.quick').innerHTML='<div class="msg"><strong>Thank you, '+esc(f.first_name)+'!</strong><br>We got your request for '+esc(pretty(f.date))+'. We\'ll be in touch at '+esc(f.phone)+(f.email?' or '+esc(f.email):'')+' with your quote.</div>';
+    }
+    if(S.quote_endpoint){
+      fetch(S.quote_endpoint,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(payload)})
+        .then(function(r){return r.json()}).then(function(j){if(j&&j.ok) done(); else throw 0})
+        .catch(function(){btn.disabled=false;btn.textContent='Get My Free Quote';err.textContent='Something went wrong sending your request. Please try again, or call or text us.'});
+    } else { console.log('[mmrc] preview mode, quick request not sent:',payload); done() }
+  }
 
   function showOutside(){
     var a=root.querySelector('[data-alert]');
@@ -622,7 +663,7 @@
     if(e.target.classList.contains('search')){var sm=e.target.closest('[data-mmrc]');sm._q=e.target.value;renderList(sm);return}
     var k=e.target.dataset.ev;if(k==='street'||k==='city'||k==='zip'){ev[k]=e.target.value.trim();save(); if(k==='street') acSuggest(e.target)}});
   document.addEventListener('focusin',function(e){if(e.target.closest&&e.target.closest('.mmrc [data-form]'))track('begin_checkout',{value:lines.length?Math.round(totals().total*100)/100:0,items_in_quote:count()},true)});
-  document.addEventListener('submit',function(e){if(!e.target.matches('.mmrc [data-form]'))return;e.preventDefault();submit(e.target)});
+  document.addEventListener('submit',function(e){if(e.target.matches('.mmrc [data-quick]')){e.preventDefault();submitQuick(e.target);return} if(!e.target.matches('.mmrc [data-form]'))return;e.preventDefault();submit(e.target)});
   root.querySelector('[data-scrim]').addEventListener('click',function(){closeAlert();ui.open=false;ui.modal=null;ui.item=null;renderCart();renderModal();renderItem()});
   document.addEventListener('keydown',function(e){if(e.key==='Escape'&&ui.item){closeItem();return} if(ui.item&&(e.key==='ArrowLeft'||e.key==='ArrowRight')&&e.target.closest&&e.target.closest('[data-gtrack]')){e.preventDefault();galleryGo(0,e.key==='ArrowLeft'?-1:1);return} if(e.key==='Escape'&&(ui.open||ui.modal)){if(ui.modal){ui.modal=null;renderModal()}else{ui.open=false;renderCart()}}});
   render();
