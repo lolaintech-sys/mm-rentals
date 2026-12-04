@@ -75,6 +75,16 @@
 .mmrc .two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .mmrc .msg{padding:14px;background:var(--cream);border-left:3px solid var(--gold);font-size:.92rem}
 .mmrc .err{color:#9b2c2c;font-size:.84rem}
+/* quick request form (Dec 3 draft) */
+.mmrc .quick{border:1px solid var(--line);background:var(--cream);padding:20px;margin:8px 0}
+.mmrc .quick .qh{font-size:1.15rem;margin:0}
+.mmrc .quick form{display:grid;gap:12px;margin-top:12px}
+.mmrc .quick textarea{width:100%}
+.mmrc .quick .btn{width:100%}
+/* cart button: grows briefly when something is added; full-width bar on phones */
+@keyframes mmrc-bump{0%{transform:scale(1)}40%{transform:scale(1.08)}100%{transform:scale(1)}}
+.mmrc .fab.bump{animation:mmrc-bump .45s ease}
+@media (max-width:560px){.mmrc .fab{left:12px;right:12px;bottom:12px;padding:15px 18px;font-size:.86rem}body.mmrc-bar{padding-bottom:76px}}
 .mmrc select.need,.mmrc .iopts.need{outline:2px solid #b3261e;outline-offset:2px}
 .mmrc .need-t{color:#b3261e}
 .mmrc .toast{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;font-size:.88rem;z-index:9999}
