@@ -19,6 +19,9 @@
   var items={}, pkgs={}; D.items.forEach(function(i){items[i.id]=i}); D.packages.forEach(function(p){pkgs[p.id]=p});
   // A variation with "uses" (e.g. "Full set - all sizes") is one of each listed variation: its stock is the fewest of those.
   D.items.forEach(function(i){(i.options||[]).forEach(function(o){if(o.uses&&o.uses.length)o.stock=Math.min.apply(null,o.uses.map(function(n){var x=i.options.filter(function(y){return y.name===n})[0];return x?(+x.stock||0):0}))})});
+  // A set listing with "uses_items" (e.g. "Grand Centerpiece Set of 2") is made of other listings: it uses their stock,
+  // so a set and the same single piece can't both be booked past what we own. Its own stock = how many full sets fit.
+  D.items.forEach(function(i){if(i.uses_items&&i.uses_items.length)i.stock=Math.min.apply(null,i.uses_items.map(function(u){var b=items[u.id];return b?Math.floor((+b.stock||0)/(u.qty||1)):0}))});
   function optPrices(i){return (i.options||[]).map(function(o){return +o.price||0}).filter(function(p){return p>0})}
   function basePrice(i){var p=optPrices(i);return p.length?Math.min.apply(null,p):i.price}
   function fromPrice(i){var p=optPrices(i);return p.length>1&&Math.min.apply(null,p)<Math.max.apply(null,p)}
@@ -60,6 +63,7 @@
     var u={}, alts=[];
     function add(id,opt,q){var k=id+'|'+(opt||''); u[k]=(u[k]||0)+q}
     list.forEach(function(l){
+      if(l.kind==='item'&&items[l.id]&&items[l.id].uses_items&&items[l.id].uses_items.length){ items[l.id].uses_items.forEach(function(u){add(u.id,'',(u.qty||1)*l.qty)}); return }
       if(l.kind==='item'){ var so=((items[l.id]||{}).options||[]).filter(function(o){return o.name===l.opt&&o.uses&&o.uses.length})[0]; if(so) so.uses.forEach(function(n){add(l.id,n,l.qty)}); else add(l.id,l.opt,l.qty); return }
       var p=pkgs[l.id];
       p.contents.forEach(function(c){ if(c.alt) alts.push(c); else add(c.item,'',c.qty) });
@@ -105,6 +109,7 @@
   }
   function unitPrice(l){var it=items[l.id], o=(it.options||[]).filter(function(o){return o.name===l.opt})[0]; return (o&&o.price)||it.price}
   function perDay(l){return l.kind==='item'&&!items[l.id].service}
+  function hasFlorals(){return lines.some(function(l){var it=l.kind==='item'&&items[l.id];return it&&(it.category==='florals'||(it.collections||[]).indexOf('florals')>-1)})}
   function hasPkg(){return lines.some(function(l){return l.kind==='pkg'})}
   function deliveryFee(){
     if(ev.method!=='Delivery') return {fee:0,state:'pickup'};
@@ -149,6 +154,8 @@
       if(no.length) out.push('Delivery only: '+no.join(', ')+'. Choose delivery, or remove '+(no.length>1?'them':'it')+'.');
     }
     if(ev.method==='Delivery'&&!hasPkg()&&t.rentals<DL.min_rental_subtotal) out.push('Delivery needs a '+short(DL.min_rental_subtotal)+' rental minimum. Add '+money(DL.min_rental_subtotal-t.rentals)+' more, or choose pickup.');
+    var fmin=DL.floral_min_rental_subtotal!=null?+DL.floral_min_rental_subtotal:150;
+    if(ev.method==='Delivery'&&!hasPkg()&&hasFlorals()&&t.rentals>=DL.min_rental_subtotal&&t.rentals<fmin) out.push('Floral delivery orders start at '+short(fmin)+' in rentals. Add '+money(fmin-t.rentals)+' more, or choose pickup.');
     if(ev.method==='Delivery'&&t.delivery.state==='far') out.push(S.outside_area_short);
     if(hasPkg()&&days()>1) out.push('Packages are booked for one day: set your end date to '+pretty(ev.from)+' or the day after. For a longer package rental, contact us at hello@bookmicromoments.com or (936) 244-5270.');
     return out;
