@@ -219,3 +219,42 @@ html.mmrc-lock,html.mmrc-lock body{overflow:hidden!important}
   .mmrc .gthumb{flex-basis:56px;height:56px}}
 @media (max-width:560px){.mmrc .grid{grid-template-columns:1fr 1fr;gap:12px}.mmrc .body{padding:10px}.mmrc h3{font-size:.95rem}.mmrc .blurb{display:none}.mmrc .two{grid-template-columns:1fr}
   .mmrc .row .btn{padding:10px 8px;font-size:.72rem}.mmrc .step button{width:32px}.mmrc .step input{width:40px}}
+
+/* sign details (draft v2) */
+.mmrc .czwrap{margin-top:16px;display:grid;gap:12px}
+.mmrc .czbtn{width:100%}
+.mmrc .icustom{display:grid;gap:14px}
+.mmrc .czsec{display:grid;gap:12px;padding:16px;border:1px solid var(--line);border-radius:12px;background:var(--cream)}
+.mmrc .czsec.czpaint{background:#fff}
+.mmrc .czstep{font-size:.72rem;letter-spacing:.14em;text-transform:uppercase;color:var(--gold-ink);font-weight:700}
+.mmrc .icustom textarea,.mmrc .icustom select,.mmrc .icustom input{width:100%}
+.mmrc .czsum{font-size:.78rem;color:var(--muted)}
+.mmrc .icol.czon{position:sticky;top:0;align-self:start;z-index:4}
+.mmrc .czside{display:grid;gap:8px}
+.mmrc .czprev{background:#e2dbcf;border:1px solid #d6cdbd;border-radius:10px;padding:26px 18px 18px}
+@media (max-width:760px){.mmrc .icol.czon{background:#fff;margin:-20px -20px 0;padding:12px 20px 8px;box-shadow:0 6px 10px -8px rgba(0,0,0,.35)}.mmrc .icol.czon .czprev{padding:12px}.mmrc .icol.czon .tp{max-width:128px}.mmrc .icol.czon .czpnote{font-size:.72rem;margin:0}}
+.mmrc .tp{position:relative;width:100%;max-width:280px;aspect-ratio:782/983;margin:0 auto}
+.mmrc .tp-tall,.mmrc .tp-short,.mmrc .tp-box{position:absolute;background:#fbfaf7;transition:background .2s}
+.mmrc .tp-tall{left:9.08%;width:42.97%;top:.4%;height:76.9%;z-index:1;box-shadow:0 1px 4px rgba(60,40,20,.18),0 0 0 1px rgba(60,40,20,.06)}
+.mmrc .tp-short{left:41.94%;width:49.75%;top:19.94%;height:57.4%;z-index:2;box-shadow:-4px 0 7px rgba(60,40,20,.18),0 0 0 1px rgba(60,40,20,.06)}
+.mmrc .tp-boxtop{position:absolute;left:0;right:0;top:73.96%;height:5.9%;z-index:0;clip-path:polygon(6.1% 0,91.3% 0,100% 100%,0 100%);transition:background .2s}
+.mmrc .tp-boxtop::after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.2),rgba(0,0,0,.06))}
+.mmrc .tp-box{left:0;right:0;top:79.86%;bottom:0;z-index:3;box-shadow:0 8px 14px rgba(60,40,20,.25),0 0 0 1px rgba(60,40,20,.06)}
+.mmrc .tp-box::after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,rgba(255,255,255,.25) 0,rgba(0,0,0,0) 30%,rgba(0,0,0,.12) 100%),linear-gradient(90deg,rgba(0,0,0,.05),rgba(0,0,0,0) 15%,rgba(0,0,0,0) 85%,rgba(0,0,0,.08));box-shadow:inset 0 1px 0 rgba(255,255,255,.9)}
+.mmrc .tp-acr{position:absolute;display:flex;align-items:center;justify-content:center;overflow:hidden;background:linear-gradient(135deg,rgba(255,255,255,.55),rgba(255,255,255,.15));border:1px solid rgba(255,255,255,.55);box-shadow:1px 1px 2px rgba(0,0,0,.12)}
+.mmrc .tp-acr-t{left:5.4%;width:66.7%;top:2.2%;bottom:.3%}
+.mmrc .tp-acr-s{left:4.4%;width:90.2%;top:2.8%;bottom:.3%}
+.mmrc .tp-dot{position:absolute;aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at 40% 40%,#ecd48c,#c29d45 70%)}
+.mmrc .tp-acr-t .tp-dot{width:4%}.mmrc .tp-acr-s .tp-dot{width:2.6%}
+.mmrc .tp-acr-t .tp-dot.d1{top:2%;left:14%}.mmrc .tp-acr-t .tp-dot.d2{top:2%;right:14%}.mmrc .tp-acr-t .tp-dot.d3{bottom:4%;left:14%}.mmrc .tp-acr-t .tp-dot.d4{bottom:4%;right:14%}
+.mmrc .tp-acr-s .tp-dot.d1{top:2.9%;left:8%}.mmrc .tp-acr-s .tp-dot.d2{top:2.9%;right:8%}.mmrc .tp-acr-s .tp-dot.d3{bottom:5.4%;left:8%}.mmrc .tp-acr-s .tp-dot.d4{bottom:5.4%;right:8%}
+.mmrc .tp-tx{display:block;text-align:center;line-height:1.15;white-space:pre-line;letter-spacing:.02em}
+.mmrc .tp-tx .tpl{display:table;margin:0 auto;white-space:nowrap;line-height:1.55}
+.mmrc .tp-v{writing-mode:vertical-rl;transform:rotate(180deg);white-space:nowrap;line-height:1}
+.mmrc .czpnote{text-align:center;margin-top:-4px}
+.mmrc .czpaint{display:grid;gap:8px}
+.mmrc .czh{font-weight:700;font-size:.9rem}
+.mmrc .czh-lg{font-family:var(--display);font-weight:400;font-size:1.25rem}
+.mmrc .czfinal{font-style:italic}
+.mmrc .czfee{font-weight:700;font-size:.86rem}
+.mmrc .czpanel{display:grid;gap:8px;padding-bottom:12px;border-bottom:1px solid var(--line)}
