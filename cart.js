@@ -9,6 +9,10 @@
   function boot(){
   var dataEl=document.getElementById('mmrc-data');
   var D=window.MMRC_DATA||(dataEl&&JSON.parse(dataEl.textContent)); if(!D) return;
+
+  /* Custom signs (Dec 16): Personalize settings by item id. A Catalog settings row "custom_items" (JSON, same shape) can add or override. */
+  var CUSTOM_ITEMS={'two-panel-custom-wedding-welcome-sign':{custom_panels:['Tall panel','Short panel'],custom_examples:['e.g. WELCOME','e.g. To the wedding of Olivia and James, October 24, 2026'],custom_preview:'two-panel',custom_paint:['Tall panel','Short panel','Display box']}};
+  (function(){var x=D.settings&&D.settings.custom_items;x=x&&typeof x==='object'?x:{};(D.items||[]).forEach(function(i){var c=x[i.id]||CUSTOM_ITEMS[i.id];if(c)for(var k in c)if(i[k]===undefined)i[k]=c[k]})})();
   var S=D.settings, DL=S.delivery;
   var root=document.createElement('div'); root.className='mmrc mmrc-shell'; root.innerHTML=SHELL; document.body.appendChild(root);
   function mounts(kind){return [].slice.call(document.querySelectorAll(kind?'[data-mmrc="'+kind+'"]':'[data-mmrc]'))}
@@ -141,11 +145,12 @@
   function totals(){
     var rentals=0,services=0;
     lines.forEach(function(l){ var v=linePrice(l); if(l.kind==='item'&&items[l.id].service) services+=v; else rentals+=v });
-    var d=deliveryFee(), sub=rentals+services, pr=promoState(sub,d), discount=0, waived=0;
+    var finishes=lines.reduce(function(a,l){return a+czPaintFee(l)},0);
+    var d=deliveryFee(), sub=rentals+services+finishes, pr=promoState(sub,d), discount=0, waived=0;
     if(pr&&pr.ok&&pr.p.type==='percent') discount=Math.round(sub*pr.p.value)/100;
     if(pr&&pr.ok&&pr.p.type==='free_delivery'&&d.fee){ waived=d.fee; d=Object.assign({},d,{fee:0,waived:waived}) }
     var base=sub-discount+(d.fee||0), tax=Math.round(base*S.tax_rate*100)/100;
-    return {rentals:rentals,services:services,discount:discount,promo:pr,delivery:d,tax:tax,total:base+tax};
+    return {rentals:rentals,services:services,finishes:finishes,discount:discount,promo:pr,delivery:d,tax:tax,total:base+tax};
   }
   function issues(){
     var out=pausedIssues(), t=totals();
@@ -181,9 +186,9 @@
       '<div class="body"><h3><button type="button" class="tbtn" data-open-item>'+esc(i.name)+'</button></h3>'+
       '<p class="price">'+(fromPrice(i)?'From ':'')+short(basePrice(i))+' <small>'+unitText(i)+'</small></p>'+
       (i.blurb?'<p class="blurb">'+esc(i.blurb)+'</p>':'')+
-      (!i.pickup&&!i.service?'<p class="tag">Delivery only</p>':'')+pausedTag(i.id)+sel+
+      (!i.pickup&&!i.service?'<p class="tag">'+(panelsOf(i).length?'Delivery + placement':'Delivery only')+'</p>':'')+pausedTag(i.id)+sel+
       '<div class="row"><span class="step"><button type="button" data-dec aria-label="Less">−</button><input type="number" inputmode="numeric" min="1" value="1" aria-label="Quantity of '+esc(i.name)+'"><button type="button" data-inc aria-label="More">+</button></span>'+
-      '<button type="button" class="btn" data-add'+(blocked(i.id)?' disabled':'')+'>'+(blocked(i.id)?'Unavailable':'Add')+'</button></div></div></article>';
+      '<button type="button" class="btn" data-add'+(blocked(i.id)?' disabled':'')+'>'+(blocked(i.id)?'Unavailable':(panelsOf(i).length?'Personalize':'Add'))+'</button></div></div></article>';
   }
   function unitText(i){var u=i.unit==='each'?'each':(i.unit==='per chair'?'per chair':'per '+i.unit); return i.service?esc(u):esc(u)+' · 1 day rental'}
   function pkgCard(p){
@@ -246,7 +251,7 @@
     }
     var i=items[l.id], lo=(i.options||[]).filter(function(o){return o.name===l.opt})[0];
     return '<div class="line"><img src="'+esc((lo&&lo.photo)||i.photo)+'" alt="" onerror="this.style.visibility=\'hidden\'">'+
-      '<div><div class="nm">'+esc(i.name)+'</div>'+(l.opt?'<div class="op">'+esc(l.opt)+'</div>':'')+
+      '<div><div class="nm">'+esc(i.name)+'</div>'+(l.opt?'<div class="op">'+esc(l.opt)+'</div>':'')+(l.custom?'<div class="op czsum">'+czLines(l.custom).map(esc).join('<br>')+(czPaintFee(l)?'<br>Custom paint: '+czPainted(l.custom)+' × '+short(czFee(i))+' = '+money(czPaintFee(l)):'')+'</div>':(panelsOf(i).length?'<div class="op czsum">Sign details: to be sent later</div>':''))+
       '<div class="op">'+money(unitPrice(l))+' × '+l.qty+(perDay(l)&&days()>1?' × '+days()+' days':'')+' = '+money(linePrice(l))+'</div>'+
       '<button type="button" class="rm" data-rm="'+n+'">Remove</button></div>'+
       '<span class="step"><button type="button" data-ldec="'+n+'" aria-label="Less">−</button><input type="number" min="1" value="'+l.qty+'" data-lq="'+n+'" aria-label="Quantity"><button type="button" data-linc="'+n+'" aria-label="More">+</button></span></div>';
@@ -262,6 +267,7 @@
     var t=totals(), d=t.delivery, r='';
     r+='<div class="tr"><span>Rentals'+(hasPkg()?' and packages':'')+(days()>1?' ('+days()+'-day rental)':'')+'</span><span>'+money(t.rentals)+'</span></div>';
     if(t.services) r+='<div class="tr"><span>Setup services</span><span>'+money(t.services)+'</span></div>';
+    if(t.finishes) r+='<div class="tr"><span>Custom paint</span><span>'+money(t.finishes)+'</span></div>';
     if(t.discount) r+='<div class="tr disc"><span>Discount ('+esc(t.promo.p.code)+')</span><span>−'+money(t.discount)+'</span></div>';
     if(ev.method==='Pickup') r+='<div class="tr"><span>Pickup</span><span>'+money(0)+'</span></div>';
     else {
@@ -397,10 +403,10 @@
           '<span class="tl">'+esc(x.name)+(showOptPrice(it,x)?' '+short(x.price):'')+'</span></button>'}).join('')+'</div></div>'
       :(opts.length===1?'<p class="legend">'+esc(lbl)+': <span class="chosen">'+esc(opts[0].name)+'</span></p>':'');
     m.querySelector('#mmrc-ititle').textContent=it.name;
-    m.querySelector('.ib').innerHTML='<div class="igrid"><div>'+gal+'</div><div class="iinfo">'+
+    m.querySelector('.ib').innerHTML='<div class="igrid"><div class="icol">'+(panelsOf(it).length?czSideHtml(it):'')+'<div data-igal>'+gal+'</div></div><div class="iinfo">'+
       '<p class="price">'+short(unit)+' <small>'+unitText(it)+'</small></p>'+
-      (!it.pickup&&!it.service?'<p class="tag">Delivery only</p>':'')+pausedTag(it.id)+choose+
-      '<div class="idesc">'+(it.description||(it.blurb?'<p>'+esc(it.blurb)+'</p>':''))+'</div></div></div>';
+      (!it.pickup&&!it.service?'<p class="tag">'+(panelsOf(it).length?'Delivery + placement':'Delivery only')+'</p>':'')+pausedTag(it.id)+choose+
+      '<div class="idesc">'+(it.description||(it.blurb?'<p>'+esc(it.blurb)+'</p>':''))+'</div>'+(panelsOf(it).length?czHtml2(it,ui.item.cz):'')+'</div></div>';
     m.querySelector('.ifoot').innerHTML='<span class="step"><button type="button" data-iqd="-1" aria-label="Less">−</button><input type="number" inputmode="numeric" min="1" value="'+qty+'" data-iqty aria-label="Quantity of '+esc(it.name)+'"><button type="button" data-iqd="1" aria-label="More">+</button></span>'+
       (blocked(it.id)?'<button type="button" class="btn" data-add-item disabled>Not available for your dates</button>':'<button type="button" class="btn" data-add-item>Add to quote · '+short(unit*qty)+'</button>');
     var tr=m.querySelector('[data-gtrack]');
@@ -421,6 +427,108 @@
     var it=items[ui.item.id], o=itemOpts(it).filter(function(o){return o.name===ui.item.opt})[0], m=root.querySelector('[data-imodal]');
     m.querySelector('[data-iqty]').value=ui.item.qty; if(!blocked(it.id)) m.querySelector('[data-add-item]').textContent='Add to quote · '+short(((o&&o.price)||it.price)*ui.item.qty);
   }
+
+  /* Sign details (DRAFT, Dec 14, v3): custom signs (items with custom_panels) get a "Customize your sign" button in
+     the item popup. It opens the details: text for each panel, font, lettering color, and (custom_box) box color.
+     custom_preview "two-panel" draws a live preview of the sign with the customer's text, font and colors.
+     The details travel with that line in the quote (line.custom) and print under it in the request. All optional. */
+  var SIGN_FONTS=['Playfair Display (classic serif, as in our photos)','Cormorant Garamond (soft serif)','Cinzel (Roman capitals)','Classic mix (serif with script "and")','Great Vibes (script)','Pinyon Script (formal calligraphy)','Parisienne (soft script)','Montserrat (modern sans serif)','Other'];
+  var SIGN_COLORS=['Gold','Rose gold','Silver','Champagne','Copper','Black','White','Ivory','Blush','Sage','Dusty blue','Navy','Burgundy','Emerald','Other'];
+  var FONT_CSS={'Playfair Display (classic serif, as in our photos)':"'Playfair Display',Georgia,serif",'Cormorant Garamond (soft serif)':"'Cormorant Garamond',Georgia,serif",
+    'Cinzel (Roman capitals)':"'Cinzel',Georgia,serif",'Classic mix (serif with script \"and\")':"'Playfair Display',Georgia,serif",'Great Vibes (script)':"'Great Vibes',cursive",
+    'Pinyon Script (formal calligraphy)':"'Pinyon Script',cursive",'Parisienne (soft script)':"'Parisienne',cursive",'Montserrat (modern sans serif)':"'Montserrat',Arial,sans-serif"};
+  var INK={'Gold':'#b78d39','Rose gold':'#b97a6a','Silver':'#9a9da1','Champagne':'#c2a46d','Copper':'#a85d2e','Black':'#1f1d1b','White':'#ffffff','Ivory':'#efe7d2',
+    'Blush':'#d9a5a0','Sage':'#8a9f77','Dusty blue':'#7d96ab','Navy':'#1f2f4d','Burgundy':'#6b1f2a','Emerald':'#1f5f46'};
+  var BOX_NAMES={'sage':'#9caf88','sage green':'#9caf88','blush':'#e8c4c0','blush pink':'#e8c4c0','dusty rose':'#c99a9a','dusty blue':'#8da4b8','navy':'#1f2f4d','navy blue':'#1f2f4d',
+    'ivory':'#f6f1e3','cream':'#f3ecdc','champagne':'#e9d9b9','beige':'#e6d8c3','taupe':'#a8988a','burgundy':'#6b1f2a','wine':'#6b1f2a','emerald':'#1f5f46','emerald green':'#1f5f46',
+    'terracotta':'#c46f4f','mauve':'#b48a9a','lavender':'#c8b8dc','lilac':'#c8a2c8','gold':'#c9a227','black':'#1f1d1b','white':'#ffffff','gray':'#9a9a9a','grey':'#9a9a9a','light pink':'#f4d6d8','baby blue':'#bcd6ea','olive':'#7d7f4a','forest green':'#2f4f3a','chocolate':'#5a3b2e','brown':'#6b4a36'};
+  function panelsOf(i){var p=(i&&i.custom_panels)||[];return typeof p==='string'?p.split('|').map(function(x){return x.trim()}).filter(Boolean):p}
+  function czFontLink(fam){var id='mmcz-'+fam.replace(/\W+/g,'-'); if(document.getElementById(id)) return;
+    var l=document.createElement('link'); l.id=id; l.rel='stylesheet'; l.href='https://fonts.googleapis.com/css2?family='+encodeURIComponent(fam).replace(/%20/g,'+').replace(/%3A/gi,':').replace(/%40/g,'@').replace(/%3B/gi,';')+'&display=swap'; document.head.appendChild(l)}
+  function czHtml(it,open){
+    var ex=it.custom_examples||[], fonts=S.sign_fonts||SIGN_FONTS, colors=S.sign_colors||SIGN_COLORS;
+    return '';
+  }
+  function czSideHtml(it){
+    return it.custom_preview==='two-panel'?'<div class="czside" data-czside hidden><div class="czprev"><div class="tp"><div class="tp-boxtop" data-tpboxtop></div><div class="tp-tall"><div class="tp-acr tp-acr-t"><span class="tp-tx tp-v" data-tp="0"></span><i class="tp-dot d1"></i><i class="tp-dot d2"></i><i class="tp-dot d3"></i><i class="tp-dot d4"></i></div></div>'+
+      '<div class="tp-short"><div class="tp-acr tp-acr-s"><div class="tp-tx" data-tp="1"></div><i class="tp-dot d1"></i><i class="tp-dot d2"></i><i class="tp-dot d3"></i><i class="tp-dot d4"></i></div></div><div class="tp-box" data-tpbox></div></div></div>'+
+      '<p class="note czpnote">Preview only.</p></div>':'';
+  }
+  function czHtml2(it,open){
+    var ex=it.custom_examples||[], fonts=S.sign_fonts||SIGN_FONTS, colors=S.sign_colors||SIGN_COLORS;
+    return '<div class="czwrap"><button type="button" class="btn ghost czbtn" data-cz-toggle aria-expanded="'+!!open+'">Personalize your sign</button>'+
+      '<div class="icustom" data-cz'+(open?'':' hidden')+'><div class="czsec"><p class="czstep">1 · Wording &amp; lettering</p><p class="czh czh-lg">Make it yours.</p><p class="note">Share your preferred wording, fonts and colors below. We\'ll use these details to create a digital proof for your review before customization. You can request adjustments until you\'re happy with your design.</p>'+
+      panelsOf(it).map(function(p,k){return '<div class="czpanel"><label>'+esc(p)+' wording<textarea data-czp="'+k+'" rows="'+(k?3:2)+'" placeholder="'+esc(ex[k]||'What should this panel say?')+'"></textarea></label>'+
+        '<label>'+esc(p)+' lettering style<select data-czfont="'+k+'"><option value="">Select a lettering style</option>'+fonts.map(function(x){return '<option>'+esc(x)+'</option>'}).join('')+'</select></label>'+
+        '<label data-czother="'+k+'" hidden>'+esc(p)+' lettering style name<input data-czfontname="'+k+'" placeholder="e.g. the font from your invitation"></label></div>'}).join('')+
+      '<label>Lettering color<select data-czcolor><option value="">Choose a color</option>'+colors.map(function(x){return '<option>'+esc(x)+'</option>'}).join('')+'</select></label>'+
+      '<label data-czcolorother hidden>Lettering color name<input data-czcolorname placeholder="e.g. terracotta, lavender"></label>'+
+      '<label>Lettering notes <span class="opt">(optional)</span><textarea data-cznotes rows="2" placeholder="Want to mix fonts? e.g. names in Great Vibes, date in Playfair Display"></textarea></label></div>'+
+      ((it.custom_paint||[]).length?'<div class="czsec czpaint"><p class="czstep">2 · Finishes</p><p class="czh czh-lg">Panel &amp; box colors</p>'+
+        '<p class="note">Your sign comes standard with white panels and a white display box. Want a different look? Let us know which pieces you\'d like painted and your preferred colors. We\'ll follow up to confirm the details.</p>'+
+        '<p class="czfee">Custom paint: '+short(czFee(it))+' per piece, added to your quote.</p>'+
+        it.custom_paint.map(function(p,k){return '<label>'+esc(p)+' paint color <span class="opt">(optional)</span><input data-czpaint="'+k+'" placeholder="White (included)"></label>'}).join('')+'</div>':'')+
+      '<p class="note czfinal">Your design details are a starting point. We\'ll share a final proof for your review and approval before customization.</p>'+
+      '</div></div>';
+  }
+  function czRead(m,it){
+    var c={}, any=false;
+    panelsOf(it).forEach(function(p,k){var el=m.querySelector('[data-czp="'+k+'"]'),v=el?el.value.trim():''; if(v){c[p+' wording']=v;any=true}
+      var font=czFontOf(m,k); if(font){c[p+' lettering style']=font==='Other'?(czFontName(m,k)||'Other (not named yet)'):font;any=true}});
+    var co=m.querySelector('[data-czcolor]');
+    var cn=m.querySelector('[data-czcolorname]'); if(co&&co.value){c['Lettering color']=co.value==='Other'?((cn&&cn.value.trim())||'Other (not named yet)'):co.value;any=true}
+    var nt=m.querySelector('[data-cznotes]'); if(nt&&nt.value.trim()){c['Lettering notes']=nt.value.trim();any=true}
+    (it.custom_paint||[]).forEach(function(p,k){var el=m.querySelector('[data-czpaint="'+k+'"]'),v=el?el.value.trim():''; if(v){c[p+' paint color']=v;any=true}});
+    return any?c:null;
+  }
+  function czFontOf(m,k){return (m.querySelector('[data-czfont="'+k+'"]')||{}).value||''}
+  function czFontName(m,k){return ((m.querySelector('[data-czfontname="'+k+'"]')||{}).value||'').trim()}
+  function czFee(it){return +((it&&it.custom_paint_fee)||S.sign_paint_fee||75)}
+  function czPainted(c){var n=0;for(var k in (c||{})) if(/ paint color$/.test(k)) n++;return n}
+  function czPaintFee(l){return l.kind==='item'&&l.custom?czPainted(l.custom)*czFee(items[l.id])*(l.qty||1):0}
+  function czLines(c){var out=[];for(var k in c) out.push(k+': '+String(c[k]).replace(/\s*\n\s*/g,' / '));return out}
+  function czColor(v){var k=String(v||'').toLowerCase().replace(/[^a-z ]/g,'').replace(/\s+/g,' ').trim(); if(!k) return '';
+    return BOX_NAMES[k]||BOX_NAMES[k.replace(/ (green|blue|pink|color|colour)$/,'')]||(window.CSS&&CSS.supports('color',k.replace(/ /g,''))?k.replace(/ /g,''):'')}
+  function czFitLines(el){   // like the real sign: short lines (names) bigger, long lines (TO THE WEDDING OF, date) smaller
+    var box=el.parentNode, W=box.clientWidth*0.66, H=box.clientHeight*0.84, ls=el.querySelectorAll('.tpl'); if(!W||!ls.length) return;
+    el.style.fontSize='10px'; var sz=[].map.call(ls,function(l){l.style.fontSize='10px'; return 10*W/Math.max(1,l.offsetWidth)});
+    var mn=Math.min.apply(null,sz);
+    sz=sz.map(function(v,i){var t=ls[i].textContent.trim(); return t.length<=4?Math.min(v,mn*1.9):Math.min(v,mn*2.9)});
+    var tot=sz.reduce(function(a,v){return a+v*1.55},0), f=tot>H?H/tot:1;
+    [].forEach.call(ls,function(l,i){l.style.fontSize=(sz[i]*f).toFixed(1)+'px'});
+  }
+  function czFit(el){ if(el.querySelector('.tpl')) return czFitLines(el);var box=el.parentNode; if(!box.clientWidth) return; var s=Math.round(box.clientHeight*0.5);
+    el.style.fontSize=s+'px'; while(s>5&&(el.offsetWidth>box.clientWidth*0.88||el.offsetHeight>box.clientHeight*0.88)){s-=1;el.style.fontSize=s+'px'}}
+  function czPrev(){
+    var m=root.querySelector('[data-imodal]'); if(!m||!ui.item) return; var it=items[ui.item.id], pv=m.querySelector('.tp'), pz=m.querySelector('[data-cz]'); if(!pv||!pz) return;
+    var on=!pz.hidden, side=m.querySelector('[data-czside]'), g=m.querySelector('[data-igal]'), col=m.querySelector('.icol');
+    if(side) side.hidden=!on; if(g) g.hidden=on; if(col) col.classList.toggle('czon',on); if(!on) return;
+    var ex=(it.custom_examples||[]).map(function(x){return String(x).replace(/^e\.g\.\s*/i,'')});
+    ['Playfair Display','Cormorant Garamond:wght@500','Cinzel','Great Vibes','Pinyon Script','Parisienne','Montserrat'].forEach(czFontLink);
+    var csel=(m.querySelector('[data-czcolor]')||{}).value||'', ink=csel==='Other'?(czColor((m.querySelector('[data-czcolorname]')||{}).value)||INK.Gold):(INK[csel]||INK.Gold);
+    [0,1].forEach(function(k){var el=pv.querySelector('[data-tp="'+k+'"]'),ta=m.querySelector('[data-czp="'+k+'"]'),v=(ta&&ta.value.trim())||ex[k]||'';
+      var fsel=czFontOf(m,k), fname=czFontName(m,k), fam=FONT_CSS[fsel]||FONT_CSS['Playfair Display (classic serif, as in our photos)'];
+      if(fsel==='Other'&&fname){czFontLink(fname); fam="'"+fname.replace(/['"\\]/g,'')+"',Georgia,serif"}
+      if(k===1&&!(ta&&ta.value.trim())) v=v.replace(/^(To the wedding of)\s+(.+?)\s+(and)\s+(.+?),\s*(.+)$/i,'$1\n$2\n$3\n$4\n$5');
+      var h=esc(v); if(/^Classic mix/.test(fsel)) h=h.replace(/(^|\s)(and|&amp;)(?=\s|$)/gi,'$1<span style="font-family:\'Great Vibes\',cursive;text-transform:none;font-size:1.45em;line-height:.8">$2</span>');
+      if(k===1) h=h.split('\n').map(function(x){return '<span class="tpl">'+(x||'&nbsp;')+'</span>'}).join('');
+      el.innerHTML=h; el.style.fontFamily=fam; el.style.fontWeight='400'; el.style.opacity=1;
+      el.style.color=ink;   // flat lettering like the photo: no shine, no shadow (Lola, Dec 15)
+      el.style.textShadow=/^#(fff|ffffff|efe7d2)$/i.test(ink)?'0 0 1px rgba(0,0,0,.35)':'none'});
+    var parts=[pv.querySelector('.tp-tall'),pv.querySelector('.tp-short'),pv.querySelector('[data-tpbox]')];   // custom_paint order: tall, short, box
+    parts.forEach(function(el,k){var inp=m.querySelector('[data-czpaint="'+k+'"]'); el.style.background=czColor(inp&&inp.value)||'#fbfaf7'});
+    pv.querySelector('[data-tpboxtop]').style.background=parts[2].style.background;
+    [].forEach.call(pv.querySelectorAll('.tp-tx'),czFit);
+    var nPaint=[0,1,2].filter(function(k){var inp=m.querySelector('[data-czpaint="'+k+'"]');return inp&&inp.value.trim()}).length, ab=m.querySelector('[data-add-item]');
+    if(ab&&!ab.disabled) ab.textContent='Add to quote · '+short((it.price+nPaint*czFee(it))*(ui.item.qty||1));
+    if(document.fonts&&!czPrev._w){czPrev._w=1;document.fonts.ready.then(function(){czPrev._w=0;[].forEach.call(pv.querySelectorAll('.tp-tx'),czFit)})}
+  }
+  document.addEventListener('change',function(e){var t=e.target; if(!t.closest||!t.closest('.mmrc .icustom')) return;
+    if(t.hasAttribute('data-czfont')){var o=t.closest('.icustom').querySelector('[data-czother="'+t.getAttribute('data-czfont')+'"]'); if(o) o.hidden=t.value!=='Other'}
+    if(t.hasAttribute('data-czcolor')){var o2=t.closest('.icustom').querySelector('[data-czcolorother]'); if(o2) o2.hidden=t.value!=='Other'}
+    czPrev()});
+  window.addEventListener('resize',function(){clearTimeout(czPrev._r);czPrev._r=setTimeout(czPrev,150)});
+  document.addEventListener('input',function(e){var t=e.target; if(t.closest&&t.closest('.mmrc .icustom')){clearTimeout(czPrev._t);czPrev._t=setTimeout(czPrev,120)}});
   function openItem(card,from){
     var s=card.querySelector('[data-opt]'), q=card.querySelector('.row input');
     ui.item={id:card.dataset.id,opt:s?s.value:'',qty:Math.max(1,(q&&q.value|0)||1),from:from};
@@ -494,10 +602,10 @@
     // Lola (Nov 17): never block a quantity. Requests over what she owns arrive flagged "Short" in the Availability column.
     lines=next; save(); renderCart(); if(okMsg) toast(okMsg); return true;
   }
-  function addItem(id,opt,qty){
+  function addItem(id,opt,qty,custom){
     qty=Math.max(1,qty|0); var next=lines.map(function(l){return Object.assign({},l)});
-    var l=next.filter(function(l){return l.kind==='item'&&l.id===id&&l.opt===opt})[0];
-    if(l) l.qty+=qty; else next.push({kind:'item',id:id,opt:opt||'',qty:qty});
+    var l=custom?null:next.filter(function(l){return l.kind==='item'&&l.id===id&&l.opt===opt&&!l.custom})[0];
+    if(l) l.qty+=qty; else next.push(custom?{kind:'item',id:id,opt:opt||'',qty:qty,custom:custom}:{kind:'item',id:id,opt:opt||'',qty:qty});
     if(tryLines(next,'Added to your quote')){var it0=items[id]; track('add_to_cart',{value:Math.round(unitPrice({id:id,opt:opt||''})*qty*100)/100,items:[{item_id:id,item_name:it0?it0.name:id,item_variant:opt||'',quantity:qty}]}); return true}
     {
       // add as many as fit
@@ -550,11 +658,11 @@
   function summary(f,t){
     var out=lines.map(function(l){
       if(l.kind==='pkg'){var p=pkgs[l.id];return p.name+' = '+money(linePrice(l))+'\n   '+p.choices.map(function(c){return c.label+': '+(l.sel||{})[c.key]}).join('\n   ')}
-      var i=items[l.id]; return l.qty+' × '+i.name+(l.opt?' ('+l.opt+')':'')+(perDay(l)&&days()>1?', '+days()+' days':'')+' = '+money(linePrice(l));
+      var i=items[l.id]; return l.qty+' × '+i.name+(l.opt?' ('+l.opt+')':'')+(perDay(l)&&days()>1?', '+days()+' days':'')+' = '+money(linePrice(l))+(l.custom?'\n   '+czLines(l.custom).join('\n   '):(panelsOf(i).length?'\n   Sign details: to be sent later':''));
     });
     var d=t.delivery, del=ev.method==='Pickup'?'Pickup at '+(S.pickup_address||''):('Delivery to '+addrStr()+': '+(d.state==='ok'?money(d.fee)+' ('+d.miles.toFixed(1)+' mi)':'to confirm'));
     if(t.delivery.waived) del+=' (was '+money(t.delivery.waived)+', waived with '+t.promo.p.code+')';
-    return out.join('\n')+'\n\nRentals: '+money(t.rentals)+(t.services?'\nSetup services: '+money(t.services):'')+(t.discount?'\nDiscount ('+t.promo.p.code+'): -'+money(t.discount):'')+'\n'+del+'\nTax: '+money(t.tax)+'\nEstimated total with tax: '+money(t.total)+
+    return out.join('\n')+'\n\nRentals: '+money(t.rentals)+(t.services?'\nSetup services: '+money(t.services):'')+(t.finishes?'\nCustom paint: '+money(t.finishes):'')+(t.discount?'\nDiscount ('+t.promo.p.code+'): -'+money(t.discount):'')+'\n'+del+'\nTax: '+money(t.tax)+'\nEstimated total with tax: '+money(t.total)+
       '\n\nRental period: '+pretty(ev.from)+' to '+pretty(ev.until)+' ('+days()+(days()>1?' days':' day')+')'+'\nName: '+f.name+'\nPhone: '+f.phone+'\nEmail: '+f.email+
       (f.pickup_time?'\nPreferred pickup: '+pretty(ev.from)+' at '+clock(f.pickup_time):'')+(f.return_time?'\nPreferred return: '+pretty(ev.until)+' at '+clock(f.return_time):'')+(f.start_time?'\nEvent start: '+f.start_time:'')+(f.delivery_window?'\nDelivery window: '+f.delivery_window:'')+(f.setup_location?'\nSetup location: '+f.setup_location:'')+(f.setup_surface?'\nSurface: '+f.setup_surface:'')+(f.delivery_notes?'\nDelivery instructions: '+f.delivery_notes:'')+
       (f.occasion?'\nOccasion: '+f.occasion:'')+(f.guests?'\nGuests: '+f.guests:'')+(f.promo?'\nPromo code: '+f.promo:'')+(f.notes?'\nNotes: '+f.notes:'')+'\nMarketing emails: '+(f.marketing?'yes':'no');
@@ -580,7 +688,7 @@
     var src=null; try{src=JSON.parse(localStorage.getItem('mm-src-v1')||'null'); if(src&&Date.now()-src.t>90*864e5)src=null}catch(e){}
     var payload={submitted:new Date().toISOString(),page:location.href,form:f,source:src?{channel:src.c,detail:src.d,landing:src.l}:{channel:'Direct',detail:'',landing:''},
       lines:lines.map(function(l){var name=l.kind==='pkg'?pkgs[l.id].name:items[l.id].name;return {kind:l.kind,id:l.id,option:l.opt||'',choices:l.sel||null,qty:l.qty||1,amount:linePrice(l),text:(l.kind==='pkg'?name+' ['+pkgs[l.id].choices.map(function(c){return (l.sel||{})[c.key]}).join(', ')+']':l.qty+' × '+name+(l.opt?' ('+l.opt+')':'')+(perDay(l)&&days()>1?', '+days()+' days':''))+' = '+money(linePrice(l))}}),
-      totals:{rentals:t.rentals,services:t.services,discount:t.discount,delivery_waived:t.delivery.waived||0,delivery:t.delivery.fee,miles:t.delivery.miles||null,tax:t.tax,total:t.total},summary:summary(f,t),
+      totals:{rentals:t.rentals,services:t.services+(t.finishes||0),finishes:t.finishes||0,discount:t.discount,delivery_waived:t.delivery.waived||0,delivery:t.delivery.fee,miles:t.delivery.miles||null,tax:t.tax,total:t.total},summary:summary(f,t),
       usage:(function(){var u=usage(lines),out=[];for(var k in u){var p=k.split('|'),own=stockOf(p[0],p[1]);if(isFinite(own))out.push({key:k,name:label(k),qty:u[k],owned:own})}return out})()};
     var btn=form.querySelector('button[type=submit]'); btn.disabled=true; btn.textContent='Sending…'; err.textContent='';
     function done(){
@@ -633,10 +741,12 @@
       if(t.dataset.gthumb!=null){galleryGo(+t.dataset.gthumb);return}
       if(t.dataset.gstep!=null){galleryGo(0,+t.dataset.gstep);return}
       if(t.dataset.iqd!=null){itemQty(ui.item.qty+(+t.dataset.iqd));return}
-      if(t.hasAttribute('data-add-item')){if(itemOpts(items[ui.item.id]).length>1&&!ui.item.opt){toast(chooseTxt(items[ui.item.id])+' first');var tg=root.querySelector('[data-imodal] .iopts');if(tg){tg.classList.add('need');tg.scrollIntoView({block:'nearest'})}return}var iq=root.querySelector('[data-imodal] [data-iqty]');ui.item.qty=Math.max(1,iq.value|0||1);if(addItem(ui.item.id,ui.item.opt||'',ui.item.qty))closeItem();return}
+      if(t.hasAttribute('data-cz-toggle')){var pz=root.querySelector('[data-imodal] [data-cz]');pz.hidden=!pz.hidden;t.setAttribute('aria-expanded',!pz.hidden);ui.item.cz=!pz.hidden;czPrev();if(!pz.hidden){var f1=pz.querySelector('textarea');if(f1)f1.focus({preventScroll:true})}return}
+      if(t.hasAttribute('data-add-item')){if(itemOpts(items[ui.item.id]).length>1&&!ui.item.opt){toast(chooseTxt(items[ui.item.id])+' first');var tg=root.querySelector('[data-imodal] .iopts');if(tg){tg.classList.add('need');tg.scrollIntoView({block:'nearest'})}return}var iq=root.querySelector('[data-imodal] [data-iqty]');ui.item.qty=Math.max(1,iq.value|0||1);if(addItem(ui.item.id,ui.item.opt||'',ui.item.qty,czRead(root.querySelector('[data-imodal]'),items[ui.item.id])))closeItem();return}
       if(t.classList.contains('x')){closeItem();return}
     }
     if(c&&(t.hasAttribute('data-inc')||t.hasAttribute('data-dec'))){var inp=c.querySelector('input');inp.value=Math.max(1,(inp.value|0)+(t.hasAttribute('data-inc')?1:-1));return}
+    if(c&&t.hasAttribute('data-add')&&panelsOf(items[c.dataset.id]).length){openItem(c,t);ui.item.cz=true;renderItem();czPrev();var pz2=root.querySelector('[data-imodal] [data-cz] textarea');if(pz2)pz2.focus({preventScroll:true});return}
     if(c&&t.hasAttribute('data-add')){var s=c.querySelector('[data-opt]'),it=items[c.dataset.id];if(s&&!s.value){s.classList.add('need');s.focus();toast(chooseTxt(it)+' first');return}var only=(it.options||[]).filter(function(o){return o.stock>0});addItem(c.dataset.id,s?s.value:(only[0]&&only[0].name)||'',c.querySelector('input').value);return}
     if(c&&t.hasAttribute('data-open-pkg')){ui.modal={id:c.dataset.pkg,sel:{}};renderModal();root.querySelector('[data-modal] .x').focus();return}
     if(t.dataset.choice!=null&&t.dataset.val!=null&&ui.modal){var mm=root.querySelector('[data-modal]'),y=mm.scrollTop;ui.modal.sel[t.dataset.choice]=t.dataset.val;ui.modal.picked=ui.modal.picked||{};ui.modal.picked[t.dataset.choice]=1;renderModal();mm.scrollTop=y;return}
