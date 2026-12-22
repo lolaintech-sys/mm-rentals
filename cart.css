@@ -175,6 +175,9 @@
 html.mmrc-lock,html.mmrc-lock body{overflow:hidden!important}
 .mmrc .phb{display:block;position:relative;width:100%;height:100%;padding:0;border:0;background:none;cursor:pointer}
 .mmrc .phb:hover img{opacity:.92}
+.mmrc .pincl{position:absolute;left:10px;bottom:10px;background:var(--gold);color:#fff;font-size:.8rem;font-weight:700;line-height:1.3;letter-spacing:.02em;text-align:center;padding:6px 11px;border-radius:4px}
+.mmrc .ph:has(.pincl) .pcount{top:8px;bottom:auto}
+@media(max-width:600px){.mmrc .pincl{left:0;right:0;bottom:0;border-radius:0;font-size:.72rem;letter-spacing:0;padding:5px 4px}}
 .mmrc .pcount{position:absolute;right:8px;bottom:8px;background:rgba(42,38,34,.78);color:#fff;font-size:.72rem;letter-spacing:.04em;padding:3px 8px;border-radius:999px}
 .mmrc .tbtn{border:0;background:none;padding:0;margin:0;font:inherit;color:inherit;text-align:left;cursor:pointer;letter-spacing:inherit;text-transform:none}
 .mmrc .tbtn:hover{text-decoration:underline;text-decoration-color:var(--gold);text-underline-offset:3px}

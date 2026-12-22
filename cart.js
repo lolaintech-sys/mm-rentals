@@ -88,6 +88,10 @@
   function anyPaused(){return D.items.some(function(i){return backOn(i.id)})}
   function blocked(id){var b=backOn(id);return b&&ev.from&&ev.from<b?b:''}
   function mday(d){var p=d.split('-');return new Date(+p[0],p[1]-1,+p[2]).toLocaleDateString('en-US',{month:'short',day:'numeric'})}
+  // Shown on any rental whose description lists "Setup & Take-Down" as included (the High Peak tents).
+  // Cards show it on the photo (.pincl), the item popup shows it as a tag.
+  function setupIn(i){return !i.service&&/setup\s*(?:&amp;|&|and)\s*take-?\s?down/i.test(i.description||'')}
+  function setupTag(i){return setupIn(i)?'<p class="tag">Setup &amp; take down included</p>':''}
   function pausedTag(id){var b=backOn(id); if(!b) return ''; if(blocked(id)) return '<p class="tag paused">Not available for your dates · available from '+mday(b)+'</p>'; return ev.from?'':'<p class="tag paused">Available for events from '+mday(b)+'</p>'}
   /* Lines whose items (or package contents) can't be booked for the chosen start date. */
   function pausedIssues(){
@@ -182,7 +186,7 @@
     var n=(i.photos||[]).length;
     return '<article class="card" data-id="'+esc(i.id)+'">'+
       '<div class="ph"><button type="button" class="phb" data-open-item aria-label="Photos and details: '+esc(i.name)+'">'+(i.photo?'<img loading="lazy" src="'+esc(i.photo)+'" alt="'+esc(i.name)+'" onerror="this.remove()">':'')+
-      (n>1?'<span class="pcount" aria-hidden="true">'+n+' photos</span>':'')+'</button></div>'+
+      (n>1?'<span class="pcount" aria-hidden="true">'+n+' photos</span>':'')+(setupIn(i)?'<span class="pincl">Setup &amp; take down included</span>':'')+'</button></div>'+
       '<div class="body"><h3><button type="button" class="tbtn" data-open-item>'+esc(i.name)+'</button></h3>'+
       '<p class="price">'+(fromPrice(i)?'From ':'')+short(basePrice(i))+' <small>'+unitText(i)+'</small></p>'+
       (i.blurb?'<p class="blurb">'+esc(i.blurb)+'</p>':'')+
@@ -405,7 +409,7 @@
     m.querySelector('#mmrc-ititle').textContent=it.name;
     m.querySelector('.ib').innerHTML='<div class="igrid"><div class="icol">'+(panelsOf(it).length?czSideHtml(it):'')+'<div data-igal>'+gal+'</div></div><div class="iinfo">'+
       '<p class="price">'+short(unit)+' <small>'+unitText(it)+'</small></p>'+
-      (!it.pickup&&!it.service?'<p class="tag">'+(panelsOf(it).length?'Delivery + placement':'Delivery only')+'</p>':'')+pausedTag(it.id)+choose+
+      (!it.pickup&&!it.service?'<p class="tag">'+(panelsOf(it).length?'Delivery + placement':'Delivery only')+'</p>':'')+setupTag(it)+pausedTag(it.id)+choose+
       '<div class="idesc">'+(it.description||(it.blurb?'<p>'+esc(it.blurb)+'</p>':''))+'</div>'+(panelsOf(it).length?czHtml2(it,ui.item.cz):'')+'</div></div>';
     m.querySelector('.ifoot').innerHTML='<span class="step"><button type="button" data-iqd="-1" aria-label="Less">−</button><input type="number" inputmode="numeric" min="1" value="'+qty+'" data-iqty aria-label="Quantity of '+esc(it.name)+'"><button type="button" data-iqd="1" aria-label="More">+</button></span>'+
       (blocked(it.id)?'<button type="button" class="btn" data-add-item disabled>Not available for your dates</button>':'<button type="button" class="btn" data-add-item>Add to quote · '+short(unit*qty)+'</button>');
