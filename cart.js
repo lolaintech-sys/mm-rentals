@@ -36,7 +36,20 @@
   var testMiles=(location.search.match(/[?&]miles=([\d.]+)/)||[])[1];
   var minDate=(function(){var d=new Date();d.setDate(d.getDate()+(S.lead_days||0));return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2)})();
 
-  function save(){try{localStorage.setItem(KEY,JSON.stringify({promo:ev.promo,lines:lines,from:ev.from,until:ev.until,method:ev.method,street:ev.street,city:ev.city,zip:ev.zip,miles:ev.miles,milesFor:ev.milesFor}))}catch(e){}}
+  // Lola (Dec 23): every delivery-only arch comes with the arch assembly service. One line, one per arch, price from the Sheet.
+  var ASM='arch-assembly-and-takedown-service';
+  function needsAsm(i){return !!(items[ASM]&&i&&i.category==='arches'&&!i.pickup&&!i.service)}
+  function syncAsm(){
+    var n=0,last=-1,had=lines.some(function(l){return l.id===ASM});
+    lines.forEach(function(l){if(l.kind==='item'&&needsAsm(items[l.id]))n+=l.qty});
+    if(!n){if(had)lines=lines.filter(function(l){return !(l.id===ASM&&l.auto)});return}
+    lines=lines.filter(function(l){return l.id!==ASM});
+    lines.forEach(function(l,x){if(l.kind==='item'&&needsAsm(items[l.id]))last=x});
+    lines.splice(last+1,0,{kind:'item',id:ASM,opt:'',qty:n,auto:1});
+  }
+  function asmTxt(i){return needsAsm(i)?' + '+short(items[ASM].price)+' assembly':''}
+  syncAsm();
+  function save(){syncAsm();try{localStorage.setItem(KEY,JSON.stringify({promo:ev.promo,lines:lines,from:ev.from,until:ev.until,method:ev.method,street:ev.street,city:ev.city,zip:ev.zip,miles:ev.miles,milesFor:ev.milesFor}))}catch(e){}}
   function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
   function money(n){return '$'+(Math.round(n*100)/100).toFixed(2)}
   function short(n){return '$'+(n%1?n.toFixed(2):n.toLocaleString('en-US'))}
@@ -53,7 +66,7 @@
   }
   function clock(t){if(!t)return '';var p=t.split(':'),h=+p[0];return ((h%12)||12)+':'+p[1]+' '+(h<12?'am':'pm')}
   function addrStr(){return [ev.street,ev.city,'TX '+ev.zip].join(', ')}
-  function count(){return lines.reduce(function(a,l){return a+(l.kind==='pkg'?1:l.qty)},0)}
+  function count(){return lines.reduce(function(a,l){return a+(l.auto?0:l.kind==='pkg'?1:l.qty)},0)}
 
   /* ---------- stock ---------- */
   function choiceOptions(c){ if(c.choices) return c.choices.map(function(a){return {name:a.name,add:a.add,item:a.item,photo:a.photo}}); if(c.options) return c.options; var it=items[c.item]; return (it&&it.options)||[] }
@@ -159,7 +172,7 @@
   function issues(){
     var out=pausedIssues(), t=totals();
     if(ev.method==='Pickup'){
-      var no=lines.filter(function(l){return l.kind==='pkg'||!items[l.id].pickup}).map(function(l){return l.kind==='pkg'?pkgs[l.id].name:items[l.id].name});
+      var no=lines.filter(function(l){return !l.auto&&(l.kind==='pkg'||!items[l.id].pickup)}).map(function(l){return l.kind==='pkg'?pkgs[l.id].name:items[l.id].name});
       if(no.length) out.push('Delivery only: '+no.join(', ')+'. Choose delivery, or remove '+(no.length>1?'them':'it')+'.');
     }
     if(ev.method==='Delivery'&&!hasPkg()&&t.rentals<DL.min_rental_subtotal) out.push('Delivery needs a '+short(DL.min_rental_subtotal)+' rental minimum. Add '+money(DL.min_rental_subtotal-t.rentals)+' more, or choose pickup.');
@@ -202,7 +215,7 @@
       '<div class="body"><h3><button type="button" class="tbtn" data-open-item>'+esc(i.name)+'</button></h3>'+
       '<p class="price">'+(fromPrice(i)?'From ':'')+short(basePrice(i))+' <small>'+unitText(i)+'</small></p>'+
       (i.blurb?'<p class="blurb">'+esc(i.blurb)+'</p>':'')+
-      (!i.pickup&&!i.service?'<p class="tag">'+(panelsOf(i).length?'Delivery + placement':'Delivery only')+'</p>':'')+pausedTag(i.id)+sel+
+      (!i.pickup&&!i.service?'<p class="tag">'+(panelsOf(i).length?'Delivery + placement':'Delivery only'+asmTxt(i))+'</p>':'')+pausedTag(i.id)+sel+
       '<div class="row"><span class="step"><button type="button" data-dec aria-label="Less">−</button><input type="number" inputmode="numeric" min="1" value="1" aria-label="Quantity of '+esc(i.name)+'"><button type="button" data-inc aria-label="More">+</button></span>'+
       '<button type="button" class="btn" data-add'+(blocked(i.id)?' disabled':'')+'>'+(blocked(i.id)?'Unavailable':(panelsOf(i).length?'Personalize':'Add'))+'</button></div></div></article>';
   }
@@ -305,6 +318,8 @@
   }
   function navQuery(k){var p=k.split('/');return 'category='+encodeURIComponent(p[0])+(p[1]?'&type='+encodeURIComponent(p[1]):'')}
   function navParam(){var q=new URLSearchParams(location.search),c=q.get('category')||'',t=q.get('type');return c&&t?c+'/'+t:c}
+  // What the address asks for: ?category=…, else the page's own category ('' = everything).
+  function navStart(m){var p=navParam();return p==='all'?'':(p&&navCanon(p))||m._home||''}
   function navMount(){return mounts('catalog').filter(function(m){return m.dataset.sidebar})[0]||null}
   function navMark(m,here){
     var k=(here===undefined?navCanon(m._nav)||'all':here),top=k.split('/')[0],g=(S.nav||[]).filter(function(n){return navKey(n)===top})[0],subs=g?navSubs(g):[],row=m.querySelector('.side .subs');
@@ -333,14 +348,17 @@
     if(how==='push'){navUrl(m,'pushState');navToList(m)}
   }
   function navUrl(m,fn){
-    var u=new URL(location.href),p=(m._nav||'').split('/');
+    var u=new URL(location.href),k=m._nav||'',p=(k===(m._home||'')?'':k||'all').split('/');   // the page's own category needs no ?category
     if(p[0])u.searchParams.set('category',p[0]);else u.searchParams.delete('category');
     if(p[1])u.searchParams.set('type',p[1]);else u.searchParams.delete('type');
     if(u.href!==location.href)history[fn](null,'',u.href);
   }
   function navInit(){
+    // Category pages (Arches & Draping, Signage…): the same in-place menu as All Rentals, opened on the page's own category.
+    var home=navHere();
+    if(!navMount()&&home&&home!=='all') mounts('list').filter(function(x){return x.dataset.sidebar}).slice(0,1).forEach(function(x){x.dataset.mmrc='catalog';x._home=home});
     var m=navMount(), tick=0;
-    if(m) m._nav=navCanon(navParam());
+    if(m) m._nav=navStart(m);
     if(!document.querySelector('[data-mmrc][data-sidebar]')) return;
     function sync(){if(!tick)tick=requestAnimationFrame(function(){tick=0;navTop()})}
     window.addEventListener('scroll',sync,{passive:true}); window.addEventListener('resize',sync); sync();
@@ -353,7 +371,7 @@
       if(cm===m){e.preventDefault();navGo(m,a.dataset.nav,'push');return}
       if(all&&!a.classList.contains('on')){e.preventDefault();location.href=navHref(all.url)+(a.dataset.nav==='all'?'':'?'+navQuery(a.dataset.nav))}
     });
-    if(m) window.addEventListener('popstate',function(){navGo(m,navParam())});
+    if(m) window.addEventListener('popstate',function(){navGo(m,navStart(m))});
   }
   // Arriving from a category page (?category=…): start at the items, not at the top banner.
   function navLand(){
@@ -371,6 +389,7 @@
       var p=pkgs[l.id], sel=p.choices.map(function(c){var v=(l.sel||{})[c.key];var a=c.key==='arch'&&c.choices.filter(function(a){return a.name===v})[0];return esc(c.label)+': '+esc(v)+(a&&a.add?' (+'+short(a.add)+')':'')}).join('<br>');
       return '<div class="line"><img src="'+esc(p.photo)+'" alt="" onerror="this.style.visibility=\'hidden\'"><div><div class="nm">'+esc(p.name)+'</div><div class="op">'+sel+'</div><div class="op">'+money(linePrice(l))+'</div><button type="button" class="rm" data-rm="'+n+'">Remove</button></div><span></span></div>';
     }
+    if(l.auto) return '<div class="line"><img src="'+esc(items[l.id].photo)+'" alt="" onerror="this.style.visibility=\'hidden\'"><div><div class="nm">'+esc(items[l.id].name)+'</div><div class="op">Required with every delivery-only arch</div><div class="op">'+money(unitPrice(l))+' × '+l.qty+' = '+money(linePrice(l))+'</div></div><span></span></div>';
     var i=items[l.id], lo=(i.options||[]).filter(function(o){return o.name===l.opt})[0];
     return '<div class="line"><img src="'+esc((lo&&lo.photo)||i.photo)+'" alt="" onerror="this.style.visibility=\'hidden\'">'+
       '<div><div class="nm">'+esc(i.name)+'</div>'+(l.opt?'<div class="op">'+esc(l.opt)+'</div>':'')+(l.custom?'<div class="op czsum">'+czLines(l.custom).map(esc).join('<br>')+(czPaintFee(l)?'<br>Custom paint: '+czPainted(l.custom)+' × '+short(czFee(i))+' = '+money(czPaintFee(l)):'')+'</div>':(panelsOf(i).length?'<div class="op czsum">Sign details: to be sent later</div>':''))+
@@ -455,7 +474,7 @@
   function cartBody(){
     if(ui.sent) return '<div class="msg">'+ui.sent+'</div>';
     if(!lines.length) return '<p class="empty">Your quote is empty. Add a few pieces to get started.</p>';
-    var noPick=ev.method==='Pickup'?lines.filter(function(l){return l.kind==='pkg'||!items[l.id].pickup}):[];
+    var noPick=ev.method==='Pickup'?lines.filter(function(l){return !l.auto&&(l.kind==='pkg'||!items[l.id].pickup)}):[];
     if(noPick.length){
       var names=noPick.map(function(l){return l.kind==='pkg'?pkgs[l.id].name:items[l.id].name});
       var pk=noPick.some(function(l){return l.kind==='pkg'});
@@ -527,7 +546,7 @@
     m.querySelector('#mmrc-ititle').textContent=it.name;
     m.querySelector('.ib').innerHTML='<div class="igrid"><div class="icol">'+(panelsOf(it).length?czSideHtml(it):'')+'<div data-igal>'+gal+'</div></div><div class="iinfo">'+
       '<p class="price">'+short(unit)+' <small>'+unitText(it)+'</small></p>'+
-      (!it.pickup&&!it.service?'<p class="tag">'+(panelsOf(it).length?'Delivery + placement':'Delivery only')+'</p>':'')+setupTag(it)+pausedTag(it.id)+choose+
+      (!it.pickup&&!it.service?'<p class="tag">'+(panelsOf(it).length?'Delivery + placement':'Delivery only'+asmTxt(it))+'</p>':'')+setupTag(it)+pausedTag(it.id)+choose+
       '<div class="idesc">'+(it.description||(it.blurb?'<p>'+esc(it.blurb)+'</p>':''))+'</div>'+(panelsOf(it).length?czHtml2(it,ui.item.cz):'')+'</div></div>';
     m.querySelector('.ifoot').innerHTML='<span class="step"><button type="button" data-iqd="-1" aria-label="Less">−</button><input type="number" inputmode="numeric" min="1" value="'+qty+'" data-iqty aria-label="Quantity of '+esc(it.name)+'"><button type="button" data-iqd="1" aria-label="More">+</button></span>'+
       (blocked(it.id)?'<button type="button" class="btn" data-add-item disabled>Not available for your dates</button>':'<button type="button" class="btn" data-add-item>Add to quote · '+short(unit*qty)+'</button>');
@@ -665,8 +684,8 @@
   function findBanner(r){try{var e=r.querySelector('[class*="cookie-consent-widget-cont"]');if(e)return e;var all=r.querySelectorAll('*');for(var i=0;i<all.length;i++){if(all[i].shadowRoot){var f=findBanner(all[i].shadowRoot);if(f)return f}}}catch(x){}return null}
   function cookieGap(){
     var d=root.querySelector('[data-drawer]'); clearInterval(gapTimer);
-    function set(){var gap=0;try{if(!banner||!banner.isConnected)banner=findBanner(document);if(banner){var rc=banner.getBoundingClientRect();if(rc.height>0&&rc.top<innerHeight&&rc.bottom>=innerHeight-4)gap=Math.round(innerHeight-rc.top)}}catch(x){}d.style.bottom=gap?gap+'px':''}
-    if(ui.open){set();gapTimer=setInterval(set,1000)}else d.style.bottom='';
+    function set(){var gap=0;try{if(!banner||!banner.isConnected)banner=findBanner(document);if(banner){var rc=banner.getBoundingClientRect();if(rc.height>0&&rc.top<innerHeight&&rc.bottom>=innerHeight-4)gap=Math.round(innerHeight-rc.top)}}catch(x){}d.style.bottom=ui.open&&gap?gap+'px':'';var fb=root.querySelector('[data-fab]');fb.style.bottom=gap?gap+12+'px':'';root.style.setProperty('--mmrc-gap',gap+'px');if(gap)seen=true;tries++;if(!ui.open&&!gap&&(seen||tries>20))clearInterval(gapTimer)}
+    var seen=false,tries=0;set();if(ui.open||!root.querySelector('[data-fab]').hidden)gapTimer=setInterval(set,1000);
   }
 
   function render(){renderTop();renderCatalog();renderCart();renderModal();renderItem();renderQuick()}
