@@ -458,7 +458,7 @@
   function renderCart(){
     var fab=root.querySelector('[data-fab]');
     var cnt=count(); if(cnt>(ui.lastCount||0)&&ui.lastCount!=null){fab.classList.remove('bump');void fab.offsetWidth;fab.classList.add('bump')} ui.lastCount=cnt;
-    fab.querySelector('.count').textContent=cnt; fab.hidden=!lines.length&&!ui.sent; document.body.classList.toggle('mmrc-bar',!fab.hidden);
+    helpNote(); fab.querySelector('.count').textContent=cnt; fab.hidden=!lines.length&&!ui.sent; document.body.classList.toggle('mmrc-bar',!fab.hidden);
     var d=root.querySelector('[data-drawer]'), s=root.querySelector('[data-scrim]');
     d.hidden=!ui.open; scrim(); lock(); cookieGap();
     if(mounts('quote').length) fab.hidden=true;
@@ -473,7 +473,7 @@
   }
   function cartBody(){
     if(ui.sent) return '<div class="msg">'+ui.sent+'</div>';
-    if(!lines.length) return '<p class="empty">Your quote is empty. Add a few pieces to get started.</p>';
+    if(!lines.length) return '<p class="empty">Your quote is empty. Add a few pieces to get started.</p>'+helpHtml(true);
     var noPick=ev.method==='Pickup'?lines.filter(function(l){return !l.auto&&(l.kind==='pkg'||!items[l.id].pickup)}):[];
     if(noPick.length){
       var names=noPick.map(function(l){return l.kind==='pkg'?pkgs[l.id].name:items[l.id].name});
@@ -483,7 +483,7 @@
         '<p>Switch to delivery to continue, or remove '+(names.length>1?'them':'it')+' to pick up the rest.</p>'+
         '<button type="button" class="btn" data-method="Delivery">Switch to delivery</button></div>';
     }
-    return eventBar()+lines.map(lineHtml).join('')+addressHtml()+totalsHtml()+formHtml();
+    return eventBar()+lines.map(lineHtml).join('')+addressHtml()+totalsHtml()+helpHtml(true)+formHtml();
   }
   function refreshTotals(){$all('.mmrc [data-totals]').forEach(function(el){el.outerHTML=totalsHtml()})}
 
@@ -694,25 +694,35 @@
      Mount: <div data-mmrc="quick"></div>. Sends action "quick" to the quote handler, which adds a
      New row to Quote requests and emails hello@. GA4 generate_lead form_name rental_quote_quick,
      so the Ads "Cart quote request" goal (form_name contains rental_quote) counts it too. */
-  function quickHtml(){
-    return '<div class="quick"><h3 class="qh">Not sure what you need yet?</h3>'+
-      '<p class="note">Send us your date and a rough list, and we\'ll text or email you a free quote.</p>'+
-      '<form novalidate data-quick>'+
-      '<div class="two"><label>First name<input name="first_name" autocomplete="given-name"></label>'+
-      '<label>Phone<input name="phone" type="tel" autocomplete="tel"></label></div>'+
-      '<div class="two"><label>Event date<input name="date" type="date" min="'+minDate+'"></label>'+
-      '<label>Delivery or pickup?<select name="method"><option value="">Choose</option><option>Delivery</option><option>Pickup</option><option>Not sure yet</option></select></label></div>'+
-      '<label>What do you need?<textarea name="needs" rows="3" placeholder="e.g. 40 chairs, 5 round tables, white tablecloths"></textarea></label>'+
-      '<label>Email <span class="opt">(optional)</span><input name="email" type="email" autocomplete="email"></label>'+
-      '<p class="note">Requesting a quote is free. No payment is due until you reserve your rentals.</p>'+
-      '<p class="err" data-err role="alert"></p>'+
-      '<button class="btn" type="submit">Get My Free Quote</button></form></div>';
+  function helpHtml(cart){
+    /* cart: true = inside Your quote. With no items there, it asks what they need (mt). */
+    var mt=cart&&!lines.length, full=cart&&!mt, h=ui.help||{}, v=function(k){return esc(h[k]||'')};
+    return '<div class="helpbox"><details class="help'+(cart?' incart':'')+'" data-help'+(mt?' data-mt':'')+((mt?ui.helpOpenMt:cart&&ui.helpOpen)?' open':'')+'><summary><div>'+(full?
+      '<b>Rather have us finish this for you?</b><span class="sub">Leave your contact info and event date, and we\'ll take it from here.</span><span class="hbtn">Finish My Quote for Me</span>':
+      '<b>Want us to build your quote for you?</b><span class="sub">Send us your date and a rough list, and we\'ll put it together.</span><span class="hbtn">Build My Quote for Me</span>')+'</div></summary>'+
+      '<form novalidate data-quick'+(cart?' data-incart':'')+'>'+
+      '<div class="two"><label>First name<input name="first_name" autocomplete="given-name" value="'+(cart?v('first_name'):'')+'"></label>'+
+      '<label>Phone<input name="phone" type="tel" autocomplete="tel" value="'+(cart?v('phone'):'')+'"></label></div>'+
+      '<label>Email<input name="email" type="email" autocomplete="email" value="'+(cart?v('email'):'')+'"></label>'+
+      '<label>Event date<input name="date" type="date" min="'+minDate+'" value="'+(cart?esc(h.date||ev.from||''):'')+'"></label>'+
+      (full?'<p class="note">We\'ll get the items in your quote and send you your total.</p>':
+        '<label>What do you need?<textarea name="needs" rows="3" placeholder="e.g. 40 chairs, 5 round tables, white tablecloths">'+(cart?v('needs'):'')+'</textarea></label>'+(cart?'':'<p class="note" data-helpnote hidden></p>'))+
+      '<p class="err" data-err role="alert"></p><button class="btn" type="submit">'+(full?'Send My Items':'Send My List')+'</button>'+
+      (full?'<button type="button" class="back" data-helpback>I\'ll fill it out myself</button>':'')+'</form></details><p class="helpcall">Or call or text <a href="tel:+19362445270">(936) 244-5270</a></p></div>';
   }
-  function renderQuick(){mounts('quick').forEach(function(m){if(!m.querySelector('[data-quick]')&&!m.querySelector('.msg'))m.innerHTML=quickHtml()})}
+  function itemsText(){return lines.map(function(l){return l.kind==='pkg'?pkgs[l.id].name:l.qty+' × '+items[l.id].name+(l.opt?' ('+l.opt+')':'')}).join('\n')+'\nEstimated rentals on the website: '+money(totals().rentals)+(ev.street?'\nAddress entered so far: '+addrStr():'')}
+  function helpNote(){$all('.mmrc [data-helpnote]').forEach(function(el){el.hidden=!lines.length;el.textContent=lines.length?'We\'ll also get the items already in your quote.':''})}
+  function renderQuick(){mounts('quick').forEach(function(m){if(!m.querySelector('[data-quick]')&&!m.querySelector('.msg'))m.innerHTML=helpHtml(false)});helpNote()}
+  document.addEventListener('toggle',function(e){if(e.target.matches&&e.target.matches('.mmrc .help.incart')&&e.target.isConnected)ui[e.target.hasAttribute('data-mt')?'helpOpenMt':'helpOpen']=e.target.open},true);
+  document.addEventListener('input',function(e){var f=e.target.closest&&e.target.closest('.mmrc [data-incart]');if(f&&e.target.name){ui.help=ui.help||{};ui.help[e.target.name]=e.target.value}});
+  document.addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('[data-helpback]');if(b)b.closest('details').open=false});
   function submitQuick(form){
     var err=form.querySelector('[data-err]'), f={};
     [].forEach.call(form.elements,function(el){if(el.name)f[el.name]=String(el.value).trim()});
-    var miss=[]; if(!f.first_name)miss.push('first name'); if(!f.phone)miss.push('phone'); if(!f.date)miss.push('event date'); if(!f.needs)miss.push('what you need');
+    var inCart=form.hasAttribute('data-incart');
+    var had=lines.length>0;
+    if(had){ f.method=ev.method; f.needs=(inCart||!f.needs?'':f.needs+'\n\nItems already in their quote:\n')+itemsText()+(inCart&&ui.help&&ui.help.needs?'\n\nThey also typed: '+ui.help.needs:'') }
+    var miss=[]; if(!f.first_name)miss.push('first name'); if(!f.phone)miss.push('phone'); if(!f.email)miss.push('email'); if(!f.date)miss.push('event date'); if(!f.needs)miss.push('list of what you need');
     if(miss.length){err.textContent='Please add your '+miss.join(', ')+'.';return}
     if(f.date<minDate){err.textContent='The earliest date we can take online is '+pretty(minDate)+'. For sooner, call or text us.';return}
     if(f.email&&!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(f.email)){err.textContent='Please check your email address.';return}
@@ -721,12 +731,14 @@
     var btn=form.querySelector('button[type=submit]'); btn.disabled=true; btn.textContent='Sending…'; err.textContent='';
     function done(){
       try{ if(typeof window.gtag==='function') window.gtag('event','generate_lead',{form_name:'rental_quote_quick',value:1,currency:'USD'}) }catch(e){}
-      form.closest('.quick').innerHTML='<div class="msg"><strong>Thank you, '+esc(f.first_name)+'!</strong><br>We got your request for '+esc(pretty(f.date))+'. We\'ll be in touch at '+esc(f.phone)+(f.email?' or '+esc(f.email):'')+' with your quote.</div>';
+      if(inCart){ ui.sent='<strong>Thank you, '+esc(f.first_name)+'!</strong><br>We have your '+(had?'items':'list')+' and your event date, '+esc(pretty(f.date))+'. We\'ll be in touch at '+esc(f.phone)+' or '+esc(f.email)+' with your quote.'; ui.help=null; ui.helpOpen=ui.helpOpenMt=false; lines=[]; save(); render(); return }
+      if(had){ lines=[]; save(); render() }
+      form.closest('.help').outerHTML='<div class="msg"><strong>Thank you, '+esc(f.first_name)+'!</strong><br>We got your request for '+esc(pretty(f.date))+'. We\'ll be in touch at '+esc(f.phone)+(f.email?' or '+esc(f.email):'')+' with your quote.</div>';
     }
     if(S.quote_endpoint){
       fetch(S.quote_endpoint,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(payload)})
         .then(function(r){return r.json()}).then(function(j){if(j&&j.ok) done(); else throw 0})
-        .catch(function(){btn.disabled=false;btn.textContent='Get My Free Quote';err.textContent='Something went wrong sending your request. Please try again, or call or text us.'});
+        .catch(function(){btn.disabled=false;btn.textContent=inCart&&had?'Send My Items':'Send My List';err.textContent='Something went wrong sending your request. Please try again, or call or text us.'});
     } else { console.log('[mmrc] preview mode, quick request not sent:',payload); done() }
   }
 

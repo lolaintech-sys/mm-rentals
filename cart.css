@@ -290,3 +290,27 @@ html.mmrc-lock,html.mmrc-lock body{overflow:hidden!important}
 .mmrc .side .subs:not(:empty){display:flex;gap:20px;overflow-x:auto;padding:2px 2px 0}
 .mmrc .side .subs a,.mmrc[data-mmrc="catalog"][data-sidebar] .side .subs a{flex:0 0 auto;border:0;border-bottom:2px solid transparent;border-radius:0;background:none;padding:0 1px;min-height:44px;display:flex;align-items:center;font-size:.9rem;color:var(--muted)}
 .mmrc .side .subs a.on,.mmrc[data-mmrc="catalog"][data-sidebar] .side .subs a.on{color:var(--ink);border-bottom-color:var(--gold,#b8923f);font-weight:700}}
+/* tap-to-open help: soft gold box in the brand palette, plain-words button, phone number. No looping motion. */
+.mmrc .helpbox{background:#f5e9c8;border:2px solid var(--gold);color:var(--ink);margin:22px 0;padding:22px 20px}
+.mmrc .help summary{list-style:none;cursor:pointer;display:block;padding:0}
+.mmrc .help summary::-webkit-details-marker{display:none}
+.mmrc details.help summary::after{content:none}
+.mmrc .help summary b{display:block;font-family:var(--display);font-weight:500;font-size:1.5rem;line-height:1.25;color:var(--ink)}
+.mmrc .help summary .sub{display:block;font-weight:400;color:var(--ink);font-size:1.06rem;line-height:1.45;margin-top:6px}
+.mmrc .help summary .hbtn{display:flex;align-items:center;justify-content:center;background:#fff;color:var(--ink);border:2px solid var(--ink);font-weight:700;font-size:1.06rem;min-height:54px;padding:10px 18px;margin-top:16px;text-align:center}
+.mmrc .help summary .hbtn{transition:background-color .15s,color .15s}
+@media (hover:hover){.mmrc .help summary:hover .hbtn{background:var(--ink);color:#fff}}
+.mmrc .help summary:focus-visible .hbtn{background:var(--ink);color:#fff}
+.mmrc .help[open] summary .hbtn{display:none}
+.mmrc .help form{display:grid;gap:14px;padding:18px 16px;margin:16px 0 0;background:#fff;color:var(--ink)}
+.mmrc .help form label{font-size:1rem}
+.mmrc .help form input,.mmrc .help form textarea{font-size:1.06rem;min-height:50px}
+.mmrc .help .btn{width:100%;min-height:54px;font-size:.95rem}
+.mmrc .help .back{background:none;border:0;padding:10px;color:var(--gold-ink);text-decoration:underline;text-underline-offset:3px;cursor:pointer;justify-self:center;font-size:1rem}
+.mmrc .helpbox .helpcall{margin:14px 0 0;text-align:center;font-size:1.06rem;color:var(--ink)}
+.mmrc .helpbox .helpcall a{color:var(--ink);font-weight:700;text-decoration:underline;text-underline-offset:4px;white-space:nowrap;display:inline-block;padding:6px 0}
+.mmrc .helpbox .msg{color:var(--ink);background:none;border:0;padding:0;font-size:1.06rem}
+.mmrc .helpbox details.help{border:0!important;margin:0;padding:0;background:none}
+.mmrc .help [data-helpnote]{margin:0;font-size:1rem;color:var(--ink)}
+.mmrc .helpbox:has(.incart[open]) + form{display:none}
+@media (min-width:760px){.mmrc .helprow .helpbox,.helprow .mmrc .helpbox{padding:28px 32px}.helprow .help summary .hbtn{display:inline-flex;min-width:260px}.helprow .helpbox .helpcall{text-align:left}}
