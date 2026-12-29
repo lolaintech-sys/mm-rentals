@@ -69,13 +69,17 @@
   function count(){return lines.reduce(function(a,l){return a+(l.auto?0:l.kind==='pkg'?1:l.qty)},0)}
 
   /* ---------- stock ---------- */
-  function choiceOptions(c){ if(c.choices) return c.choices.map(function(a){return {name:a.name,add:a.add,item:a.item,photo:a.photo}}); if(c.options) return c.options; var it=items[c.item]; return (it&&it.options)||[] }
+  function choiceOptions(c){ if(c.choices) return c.choices.map(function(a){return {name:a.name,add:a.add,item:a.item,photo:a.photo,qty:a.qty}}); if(c.options) return c.options; var it=items[c.item]; return (it&&it.options)||[] }
   function stockOf(id,opt){
     var it=items[id];
     if(it){ if(it.service) return Infinity; if(it.options&&it.options.length){var o=it.options.filter(function(o){return o.name===opt})[0]; return o?o.stock:0} return it.stock||0 }
     for(var k in pkgs){ var ch=pkgs[k].choices.filter(function(c){return c.item===id&&c.options})[0]; if(ch){var o=ch.options.filter(function(o){return o.name===opt})[0]; return o?o.stock:0} }
     return 0;
   }
+  /* Package picks with their own list (arch style, tent). A saved cart from before a pick existed gets the first choice. */
+  function listPick(c,sel){ var v=(sel||{})[c.key]; return c.choices.filter(function(a){return a.name===v})[0]||(v==null?c.choices[0]:null) }
+  function pickName(c,sel){ var a=c.choices&&listPick(c,sel); return a?a.name:(sel||{})[c.key] }
+  function pickAdd(p,sel){ var n=0; p.choices.forEach(function(c){ if(c.choices){var a=c.choices.filter(function(a){return a.name===(sel||{})[c.key]})[0]; if(a) n+=a.add||0} }); return n }
   function usage(list){
     var u={}, alts=[];
     function add(id,opt,q){var k=id+'|'+(opt||''); u[k]=(u[k]||0)+q}
@@ -84,7 +88,7 @@
       if(l.kind==='item'){ var so=((items[l.id]||{}).options||[]).filter(function(o){return o.name===l.opt&&o.uses&&o.uses.length})[0]; if(so) so.uses.forEach(function(n){add(l.id,n,l.qty)}); else add(l.id,l.opt,l.qty); return }
       var p=pkgs[l.id];
       p.contents.forEach(function(c){ if(c.alt) alts.push(c); else add(c.item,'',c.qty) });
-      p.choices.forEach(function(c){ var v=(l.sel||{})[c.key]; if(c.key==='arch'){var a=c.choices.filter(function(a){return a.name===v})[0]; if(a) add(a.item,'',1)} else add(c.item,v,c.qty) });
+      p.choices.forEach(function(c){ if(c.choices){var a=listPick(c,l.sel); if(a) add(a.item,'',a.qty||1)} else add(c.item,(l.sel||{})[c.key],c.qty) });
     });
     alts.forEach(function(c){ var k=c.item+'|'; if((u[k]||0)+c.qty<=stockOf(c.item,'')) add(c.item,'',c.qty); else add(c.alt.item,'',c.alt.qty) });
     return u;
@@ -120,7 +124,7 @@
 
   /* ---------- money ---------- */
   function linePrice(l){
-    if(l.kind==='pkg'){var p=pkgs[l.id],add=0; p.choices.forEach(function(c){if(c.key==='arch'){var a=c.choices.filter(function(a){return a.name===(l.sel||{}).arch})[0]; if(a) add+=a.add}}); return p.price+add}
+    if(l.kind==='pkg'){var p=pkgs[l.id]; return p.price+pickAdd(p,l.sel)}
     return unitPrice(l)*l.qty*(perDay(l)?days():1);
   }
   function days(){
@@ -132,6 +136,10 @@
   function perDay(l){return l.kind==='item'&&!items[l.id].service}
   function hasFlorals(){return lines.some(function(l){var it=l.kind==='item'&&items[l.id];return it&&(it.category==='florals'||(it.collections||[]).indexOf('florals')>-1)})}
   function hasPkg(){return lines.some(function(l){return l.kind==='pkg'})}
+  /* Catalog settings > delivery > "package_delivery": "tents" = tent packages pay the same delivery fee as other rentals,
+     wedding packages still include the first miles; "separate" = every package pays it; missing = every package includes it. */
+  function pkgSep(p){return DL.package_delivery==='separate'||(DL.package_delivery==='tents'&&p.category==='tent-packages')}
+  function pkgFree(){return lines.some(function(l){return l.kind==='pkg'&&!pkgSep(pkgs[l.id])})}
   function deliveryFee(){
     if(ev.method!=='Delivery') return {fee:0,state:'pickup'};
     var m=ev.milesFor===addrStr()?ev.miles:null;
@@ -139,7 +147,7 @@
     if(m==null) return {fee:null,state:'pending'};
     if(m>DL.max_miles) return {fee:null,state:'far',miles:m};
     var over=Math.max(0,m-DL.included_miles), extra=DL.rounding==='up'?Math.ceil(over):Math.floor(over);
-    return {fee:(hasPkg()?0:DL.base_fee)+extra*DL.per_mile,state:'ok',miles:m,extra:extra};
+    return {fee:(pkgFree()?0:DL.base_fee)+extra*DL.per_mile,state:'ok',miles:m,extra:extra};
   }
   function promoDef(){var c=(ev.promo||'').toUpperCase();return (S.promos||[]).filter(function(p){return p.code===c})[0]}
   /* {ok, msg} for the code entered, given the cart as it is now */
@@ -151,7 +159,7 @@
       return {ok:true,p:p,msg:p.code+' applied: '+p.value+'% off'+(p.first_booking_only?'. It\'s for first bookings; we confirm it in your quote.':'.')};
     }
     if(p.type==='free_delivery'){
-      if(hasPkg()) return {ok:false,p:p,msg:'Code '+p.code+' not applied: packages already include delivery within '+DL.included_miles+' miles.'};
+      if(hasPkg()) return {ok:false,p:p,msg:'Code '+p.code+' can\'t be used with packages.'};
       if(ev.method!=='Delivery') return {ok:false,p:p,msg:p.code+' is for free deliveries within '+p.max_miles+' miles of us. It isn\'t eligible for pickup rentals.'};
       if(d.state==='pending') return {ok:false,p:p,msg:'Enter your delivery address to apply '+p.code+'.'};
       if(d.state!=='ok'||d.miles>p.max_miles) return {ok:false,p:p,msg:p.code+' is for free deliveries within '+p.max_miles+' miles of us.'};
@@ -226,7 +234,7 @@
       '<div class="body"><h3>'+esc(p.name)+'</h3>'+
       '<p class="price">'+short(p.price)+'</p>'+
       (p.separate_value>p.price?'<p class="blurb">If booked separately: '+short(p.separate_value)+'</p>':'')+
-      '<p class="blurb">Delivery within '+DL.included_miles+' miles, setup and takedown included.</p>'+
+      '<p class="blurb">'+(pkgSep(p)?'Setup and takedown included. Delivery from '+short(DL.base_fee)+', based on your address.':'Delivery within '+DL.included_miles+' miles, setup and takedown included.')+'</p>'+
       '<div class="row"><button type="button" class="btn" data-open-pkg>Choose colors &amp; add</button></div></div></article>';
   }
   function matches(m,x){
@@ -386,7 +394,7 @@
 
   function lineHtml(l,n){
     if(l.kind==='pkg'){
-      var p=pkgs[l.id], sel=p.choices.map(function(c){var v=(l.sel||{})[c.key];var a=c.key==='arch'&&c.choices.filter(function(a){return a.name===v})[0];return esc(c.label)+': '+esc(v)+(a&&a.add?' (+'+short(a.add)+')':'')}).join('<br>');
+      var p=pkgs[l.id], sel=p.choices.map(function(c){var a=c.choices&&listPick(c,l.sel), v=a?a.name:(l.sel||{})[c.key];return esc(c.label)+': '+esc(v)+(a&&a.add?' (+'+short(a.add)+')':'')}).join('<br>');
       return '<div class="line"><img src="'+esc(p.photo)+'" alt="" onerror="this.style.visibility=\'hidden\'"><div><div class="nm">'+esc(p.name)+'</div><div class="op">'+sel+'</div><div class="op">'+money(linePrice(l))+'</div><button type="button" class="rm" data-rm="'+n+'">Remove</button></div><span></span></div>';
     }
     if(l.auto) return '<div class="line"><img src="'+esc(items[l.id].photo)+'" alt="" onerror="this.style.visibility=\'hidden\'"><div><div class="nm">'+esc(items[l.id].name)+'</div><div class="op">Required with every delivery-only arch</div><div class="op">'+money(unitPrice(l))+' × '+l.qty+' = '+money(linePrice(l))+'</div></div><span></span></div>';
@@ -424,7 +432,7 @@
     r+='<div class="tr grand"><span>Estimated total with tax</span><span>'+money(t.total)+'</span></div>';
     var notes='';
     if(ev.method==='Delivery'){
-      notes+='<p class="note">Delivery: '+short(DL.base_fee)+' covers the first '+DL.included_miles+' miles, then '+short(DL.per_mile)+' per mile. Packages include the first '+DL.included_miles+' miles.</p>';
+      notes+='<p class="note">Delivery: '+short(DL.base_fee)+' covers the first '+DL.included_miles+' miles, then '+short(DL.per_mile)+' per mile.'+(hasPkg()&&!pkgFree()?' Setup and takedown are included with packages.':DL.package_delivery==='separate'?'':(DL.package_delivery==='tents'?' Wedding ceremony packages':' Packages')+' include the first '+DL.included_miles+' miles.')+'</p>';
       if(ui.lookErr) notes+='<p class="note">'+esc(ui.lookErr)+'</p>';
     }
     issues().forEach(function(x){notes+='<p class="warn">'+esc(x)+'</p>'});
@@ -491,11 +499,11 @@
     var m=root.querySelector('[data-modal]'); m.hidden=!ui.modal; scrim(); lock();
     if(!ui.modal) return;
     var p=pkgs[ui.modal.id], sel=ui.modal.sel;
-    var add=0; p.choices.forEach(function(c){if(c.key==='arch'){var a=c.choices.filter(function(a){return a.name===sel.arch})[0];if(a)add+=a.add}});
+    var add=pickAdd(p,sel);
     var keys=p.choices.map(function(c){return c.key});
     if(ui.modal.open===undefined) ui.modal.open=keys[0];
     var ch=p.choices.map(function(c,idx){
-      var opts=choiceOptions(c).filter(function(o){ if(c.key==='arch') return stockOf(o.item,'')>=1&&!blocked(o.item); return o.stock==null||o.stock>0 });
+      var opts=choiceOptions(c).filter(function(o){ if(c.choices) return stockOf(o.item,'')>=(o.qty||1)&&!blocked(o.item); return o.stock==null||o.stock>0 });
       if(sel[c.key]!=null&&!opts.some(function(o){return o.name===sel[c.key]})) delete sel[c.key]; if(sel[c.key]==null&&opts.length===1) sel[c.key]=opts[0].name;
       var cur=opts.filter(function(o){return o.name===sel[c.key]})[0]||{}, open=ui.modal.open===c.key, done=ui.modal.picked&&ui.modal.picked[c.key];
       var thumb=cur.photo?'<img src="'+esc(cur.photo)+'" alt="">':(cur.swatch?'<span class="sw" style="background:'+esc(cur.swatch)+'"></span>':'');
@@ -505,7 +513,8 @@
         (!open&&thumb?'<span class="cthumb">'+thumb+'</span>':'')+'<span class="chg">'+(open?'':'Change')+'</span></button>';
       if(!open) return '<div class="ch closed">'+head+'</div>';
       return '<div class="ch">'+head+
-        (cur.photo?'<img class="chimg" src="'+esc(cur.photo)+'" alt="'+esc(c.label+': '+cur.name)+'">':'')+
+        // Chair sash step: show the sash tied on a chair until a color is picked
+        (cur.photo?'<img class="chimg" src="'+esc(cur.photo)+'" alt="'+esc(c.label+': '+cur.name)+'">':(c.item==='satin-chair-sash'&&items[c.item]&&items[c.item].photo?'<img class="chimg" src="'+esc(items[c.item].photo)+'" alt="Satin sash tied in a bow on a white garden chair">':''))+
         '<div class="tiles" role="radiogroup" aria-label="'+esc(c.label)+'">'+opts.map(function(o){
           var on=o.name===sel[c.key];
           return '<button type="button" class="tile" role="radio" aria-checked="'+on+'" data-choice="'+esc(c.key)+'" data-val="'+esc(o.name)+'" title="'+esc(o.name)+'">'+
@@ -810,7 +819,7 @@
 
   function summary(f,t){
     var out=lines.map(function(l){
-      if(l.kind==='pkg'){var p=pkgs[l.id];return p.name+' = '+money(linePrice(l))+'\n   '+p.choices.map(function(c){return c.label+': '+(l.sel||{})[c.key]}).join('\n   ')}
+      if(l.kind==='pkg'){var p=pkgs[l.id];return p.name+' = '+money(linePrice(l))+'\n   '+p.choices.map(function(c){return c.label+': '+pickName(c,l.sel)}).join('\n   ')}
       var i=items[l.id]; return l.qty+' × '+i.name+(l.opt?' ('+l.opt+')':'')+(perDay(l)&&days()>1?', '+days()+' days':'')+' = '+money(linePrice(l))+(l.custom?'\n   '+czLines(l.custom).join('\n   '):(panelsOf(i).length?'\n   Sign details: to be sent later':''));
     });
     var d=t.delivery, del=ev.method==='Pickup'?'Pickup at '+(S.pickup_address||''):('Delivery to '+addrStr()+': '+(d.state==='ok'?money(d.fee)+' ('+d.miles.toFixed(1)+' mi)':'to confirm'));
@@ -840,7 +849,7 @@
     var t=totals(); f.promo=t.promo&&t.promo.ok?t.promo.p.code:(ev.promo?ev.promo+' (not applied)':''); f.from=ev.from; f.until=ev.until; f.method=ev.method; if(ev.method==='Pickup'){ f.pickup_address=S.pickup_address||''; f.pickup_when=pretty(ev.from)+' at '+clock(f.pickup_time); f.return_when=pretty(ev.until)+' at '+clock(f.return_time); } f.street=ev.street; f.city=ev.city; f.zip=ev.zip;
     var src=null; try{src=JSON.parse(localStorage.getItem('mm-src-v1')||'null'); if(src&&Date.now()-src.t>90*864e5)src=null}catch(e){}
     var payload={submitted:new Date().toISOString(),page:location.href,form:f,source:src?{channel:src.c,detail:src.d,landing:src.l}:{channel:'Direct',detail:'',landing:''},
-      lines:lines.map(function(l){var name=l.kind==='pkg'?pkgs[l.id].name:items[l.id].name;return {kind:l.kind,id:l.id,option:l.opt||'',choices:l.sel||null,qty:l.qty||1,amount:linePrice(l),text:(l.kind==='pkg'?name+' ['+pkgs[l.id].choices.map(function(c){return (l.sel||{})[c.key]}).join(', ')+']':l.qty+' × '+name+(l.opt?' ('+l.opt+')':'')+(perDay(l)&&days()>1?', '+days()+' days':''))+' = '+money(linePrice(l))}}),
+      lines:lines.map(function(l){var name=l.kind==='pkg'?pkgs[l.id].name:items[l.id].name;return {kind:l.kind,id:l.id,option:l.opt||'',choices:l.sel||null,qty:l.qty||1,amount:linePrice(l),text:(l.kind==='pkg'?name+' ['+pkgs[l.id].choices.map(function(c){return pickName(c,l.sel)}).join(', ')+']':l.qty+' × '+name+(l.opt?' ('+l.opt+')':'')+(perDay(l)&&days()>1?', '+days()+' days':''))+' = '+money(linePrice(l))}}),
       totals:{rentals:t.rentals,services:t.services+(t.finishes||0),finishes:t.finishes||0,discount:t.discount,delivery_waived:t.delivery.waived||0,delivery:t.delivery.fee,miles:t.delivery.miles||null,tax:t.tax,total:t.total},summary:summary(f,t),
       usage:(function(){var u=usage(lines),out=[];for(var k in u){var p=k.split('|'),own=stockOf(p[0],p[1]);if(isFinite(own))out.push({key:k,name:label(k),qty:u[k],owned:own})}return out})()};
     var btn=form.querySelector('button[type=submit]'); btn.disabled=true; btn.textContent='Sending…'; err.textContent='';
