@@ -31,7 +31,7 @@
   function fromPrice(i){var p=optPrices(i);return p.length>1&&Math.min.apply(null,p)<Math.max.apply(null,p)}
   function showOptPrice(i,o){return o.price&&(fromPrice(i)||o.price!==basePrice(i))}
   var lines=(st.lines||[]).filter(function(l){return l.kind==='pkg'?pkgs[l.id]:items[l.id]});
-  var ev={promo:st.promo||'',from:st.from||'',until:st.until||'',method:st.method||'Delivery',street:st.street||'',city:st.city||'',zip:st.zip||'',miles:st.miles==null?null:st.miles,milesFor:st.milesFor||''};
+  var ev={promo:st.promo||'',from:st.from||'',until:st.until||'',untilAuto:!!st.untilAuto,method:st.method||'Delivery',street:st.street||'',city:st.city||'',zip:st.zip||'',miles:st.miles==null?null:st.miles,milesFor:st.milesFor||''};
   var ui={cat:'all',q:'',open:false,sent:null,modal:null,item:null,looking:false,lookErr:''};
   var testMiles=(location.search.match(/[?&]miles=([\d.]+)/)||[])[1];
   var minDate=(function(){var d=new Date();d.setDate(d.getDate()+(S.lead_days||0));return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2)})();
@@ -49,7 +49,15 @@
   }
   function asmTxt(i){return needsAsm(i)?' + '+short(items[ASM].price)+' assembly':''}
   syncAsm();
-  function save(){syncAsm();try{localStorage.setItem(KEY,JSON.stringify({promo:ev.promo,lines:lines,from:ev.from,until:ev.until,method:ev.method,street:ev.street,city:ev.city,zip:ev.zip,miles:ev.miles,milesFor:ev.milesFor}))}catch(e){}}
+  /* Tent packages: when the customer hasn't picked an end date, it fills in as the next day (Lola, Dec 28, 2026). They can still change it. */
+  function hasTent(){return lines.some(function(l){return l.kind==='pkg'&&pkgs[l.id]&&pkgs[l.id].category==='tent-packages'})}
+  function autoUntil(){
+    if(!ev.untilAuto||!ev.from||!hasTent()) return;
+    var a=ev.from.split('-'), n=new Date(Date.UTC(+a[0],a[1]-1,+a[2]+1)).toISOString().slice(0,10);
+    if(n===ev.until) return;
+    ev.until=n; $all('.mmrc [data-ev=until]').forEach(function(x){x.value=n});
+  }
+  function save(){syncAsm();autoUntil();try{localStorage.setItem(KEY,JSON.stringify({promo:ev.promo,lines:lines,from:ev.from,until:ev.until,untilAuto:!!ev.untilAuto,method:ev.method,street:ev.street,city:ev.city,zip:ev.zip,miles:ev.miles,milesFor:ev.milesFor}))}catch(e){}}
   function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
   function money(n){return '$'+(Math.round(n*100)/100).toFixed(2)}
   function short(n){return '$'+(n%1?n.toFixed(2):n.toLocaleString('en-US'))}
@@ -927,7 +935,8 @@
     if(el.hasAttribute('data-iqty')){itemQty(el.value);return}
     if(el.hasAttribute('data-opt')){el.classList.remove('need');var cd=el.closest('.card'),it=items[cd.dataset.id],o=(it.options||[]).filter(function(o){return o.name===el.value})[0],im=cd.querySelector('.ph img');if(o&&o.photo&&im)im.src=o.photo;else if(im)im.src=it.photo;return}
     if(k){ev[k]=el.value.trim();
-      if(k==='from'&&ev.from&&(!ev.until||ev.until<ev.from)) ev.until=ev.from;
+      if(k==='from'&&ev.from&&(!ev.until||ev.until<ev.from)){ev.until=ev.from;ev.untilAuto=true}
+      if(k==='until') ev.untilAuto=false;
       save();
       if(k==='from'||k==='until'){$all('.mmrc [data-ev=from]').forEach(function(x){x.value=ev.from});$all('.mmrc [data-ev=until]').forEach(function(x){x.value=ev.until;x.min=ev.from||minDate});$all('.mmrc .pd-from').forEach(function(x){x.textContent='('+(pretty(ev.from)||'start date')+')'});$all('.mmrc .pd-until').forEach(function(x){x.textContent='('+(pretty(ev.until)||'end date')+')'})}
       if(k==='street'||k==='city'||k==='zip') lookup();
