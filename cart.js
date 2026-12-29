@@ -861,7 +861,7 @@
       var td=new Date(),today=td.getFullYear()+'-'+('0'+(td.getMonth()+1)).slice(-2)+'-'+('0'+td.getDate()).slice(-2);
       ui.sent='<strong>Thank you, '+esc(f.name.split(' ')[0])+'!</strong><br>Your request for '+esc(pretty(ev.from))+(ev.until!==ev.from?' to '+esc(pretty(ev.until)):'')+' is in. Estimated total: '+money(t.total)+'.<br>'+(ev.from===today
         ?'Since your event is today, we can\'t guarantee availability. We\'ll check right away and let you know at '+esc(f.email)+' or by phone as soon as possible.'
-        :'We\'ll confirm availability and email your finalized quote to '+esc(f.email)+' within the same business day'+(S.business_hours?' ('+esc(S.business_hours.label)+')':'')+'.');
+        :'We\'ll confirm availability and email your finalized quote to '+esc(f.email)+'.');
       lines=[];save();render();
     }
     if(S.quote_endpoint){
