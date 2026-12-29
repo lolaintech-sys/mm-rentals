@@ -187,7 +187,7 @@
     var fmin=DL.floral_min_rental_subtotal!=null?+DL.floral_min_rental_subtotal:150;
     if(ev.method==='Delivery'&&!hasPkg()&&hasFlorals()&&t.rentals>=DL.min_rental_subtotal&&t.rentals<fmin) out.push('Floral delivery orders start at '+short(fmin)+' in rentals. Add '+money(fmin-t.rentals)+' more, or choose pickup.');
     if(ev.method==='Delivery'&&t.delivery.state==='far') out.push(S.outside_area_short);
-    if(hasPkg()&&days()>1) out.push('Packages are booked for one day: set your end date to '+pretty(ev.from)+' or the day after. For a longer package rental, contact us at hello@bookmicromoments.com or (936) 244-5270.');
+    if(hasPkg()&&days()>1) out.push('For a longer package rental, contact us at hello@bookmicromoments.com or (936) 244-5270.');
     return out;
   }
 
@@ -527,8 +527,6 @@
       '<h2>'+esc(p.name)+'</h2><p class="price">'+short(p.price+add)+(p.separate_value>p.price?' <small>If booked separately: '+short(p.separate_value+add)+'</small>':'')+'</p>'+
       '<p class="legend">What\'s included</p><ul class="inc">'+p.includes.map(function(x){return '<li>'+esc(x)+'</li>'}).join('')+'</ul>'+
       '<div class="choices">'+ch+'</div>'+
-      '<p class="note">Colors only list what we have enough of for this size. Need something else? Ask in the notes.</p>'+
-      '<p class="note">Packages are a one-day rental: your end date can be the same day or the day after.</p>'+
       '<button type="button" class="btn" data-add-pkg>Add to quote · '+short(p.price+add)+'</button>';
   }
   /* ---------- item detail popup: gallery, full description, options, add to quote ---------- */
